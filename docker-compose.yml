@@ -1,0 +1,85 @@
+name: discord-bot-builder
+x-app: &app
+  image: discord-bot-builder:local
+  build: .
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+services:
+  init:
+    <<: *app
+    command: ["node", "scripts/init-db-secret.cjs"]
+    volumes: [dbcred:/app/dbcred]
+    healthcheck: { disable: true }
+    restart: "no"
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: builder
+      POSTGRES_USER: builder
+      POSTGRES_PASSWORD_FILE: /run/dbcred/password
+    volumes: [pgdata:/var/lib/postgresql/data, "dbcred:/run/dbcred:ro"]
+    depends_on:
+      init: { condition: service_completed_successfully }
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U builder -d builder"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    command:
+      [
+        "redis-server",
+        "--maxmemory",
+        "96mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+        "--appendonly",
+        "no",
+      ]
+    networks: [private]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  bot:
+    <<: *app
+    init: true
+    environment:
+      APP_ORIGIN: "${APP_ORIGIN:-http://localhost:3000}"
+      APP_SECRET: "${APP_SECRET:-}"
+      OWNER_DISCORD_ID: "${OWNER_DISCORD_ID:-}"
+      DISCORD_TOKEN: "${DISCORD_TOKEN:-}"
+      DISCORD_CLIENT_SECRET: "${DISCORD_CLIENT_SECRET:-}"
+      HTTP_ALLOWED_HOSTS: "${HTTP_ALLOWED_HOSTS:-}"
+      PGHOST: postgres
+      PGPASSWORD_FILE: /app/dbcred/password
+      REDIS_URL: redis://redis:6379
+    ports: ["${BIND_IP:-127.0.0.1}:${PORT:-3000}:3000"]
+    volumes:
+      [
+        state:/app/state,
+        uploads:/app/uploads,
+        logs:/app/logs,
+        "dbcred:/app/dbcred:ro",
+      ]
+    networks: [private, default]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    restart: unless-stopped
+networks:
+  private: { internal: true }
+volumes:
+  pgdata:
+  state:
+  uploads:
+  logs:
+  dbcred:

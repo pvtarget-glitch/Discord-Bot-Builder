@@ -1,0 +1,61 @@
+name: Build and verify
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          {
+            POSTGRES_USER: builder,
+            POSTGRES_PASSWORD: local-test-only,
+            POSTGRES_DB: builder_test,
+          }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U builder" --health-interval 5s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: builder
+      PGPASSWORD: local-test-only
+      BUILDER_TEST_DB: builder_test
+      BUILDER_BROWSER_DB: builder_browser
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: psql -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE builder_browser'
+      - run: npx playwright install --with-deps chromium
+      - run: sh scripts/test-stack.sh
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Verify setup and persistent key
+        run: |
+          set -eu
+          curl -fsS http://localhost:3000/api/health | jq -e '.ok and .redis'
+          curl -fsS http://localhost:3000/setup | grep -q '<div id="app">'
+          test "$(docker compose exec -T bot id -u)" != 0
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/setup/check)" = 403
+          code=$(docker compose exec -T bot cat /app/state/setup-code)
+          curl -fsS -H "X-Setup-Code: $code" http://localhost:3000/api/setup/check | jq -e '.postgres and .redis and .key and .uploads and .logs'
+          hash=$(docker compose exec -T bot sha256sum state/app-key)
+          docker compose restart bot
+          for i in $(seq 1 40); do curl -fsS http://localhost:3000/api/health >/dev/null && break; sleep 2; done
+          test "$hash" = "$(docker compose exec -T bot sha256sum state/app-key)"
+          curl -fsS http://localhost:3000/api/status | jq -e '.setupCompleted == false'
+      - if: failure()
+        run: docker compose logs --tail=80
+      - if: always()
+        run: docker compose down -v
