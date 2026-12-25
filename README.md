@@ -1,0 +1,65 @@
+# Discord Bot Builder
+
+Create a bot for your own Discord server without writing a bot process. Connect **your** application, assemble actions on a visual canvas, preview a run, and enable the flow. Your credentials, guild settings and execution history stay in your deployment.
+
+**Self-hosted · Node.js 22 · NestJS 10 + Necord / discord.js 14 · PostgreSQL 16 · Redis 7 · Vue 3 + Vue Flow · MIT**
+
+## Start locally
+
+Requires Docker Engine and the Compose v2 plugin, and your own application in the [Discord Developer Portal](https://discord.com/developers/applications).
+
+1. Clone this repository and run **`docker compose up -d --build`** from its root. The first build may take several minutes. You do not need an existing database or a shared default password.
+2. Open **http://localhost:3000**. Retrieve the installation code from your host: **`docker compose exec bot cat /app/state/setup-code`**. Keep this code private; it is not printed in normal logs.
+3. In the Discord portal select your application → **Bot** → enable **Server Members Intent** and **Message Content Intent**. Paste your bot token into the wizard to verify its identity and configured intents. Do not send the token to another person.
+4. Under **OAuth2**, copy the Client Secret into the wizard. Copy back the exact redirect URI shown by the wizard, for example `http://localhost:3000/api/auth/callback`. For the owner ID, turn on Developer Mode in Discord and copy your **user** ID, not your server or application ID.
+5. Invite the bot with the wizard’s URL. Select starter packs and finish setup. Sign in with Discord, open your guild, and go to **Шаблоны** to map channels and roles before installing the selected packs. The gallery never guesses a role or creates production automations silently.
+
+The app starts the gateway without restarting the web process. The setup API returns **403 after completion**, even if you still know the code. A server appears after Discord reports the installed bot; refresh the overview after an invitation. If OAuth sign-in succeeds but the guild list is empty, check the selected user, Manage Server permission, editor roles and the bot’s current guilds.
+
+## First flow in two minutes
+
+**Сценарии → Создать сценарий** creates a disabled `/hello` draft. Select the message block, change its text to `Привет, {{user.username}}!`, and click **Тестовый запуск**. The trace shows each visited step and the rendered message; no Discord message, network request, variable update or delay is performed in a preview. Choose **Сохранить**, turn the flow on, then try `/hello` in a private test guild after Discord registers it.
+
+Add nodes from the palette with a click or drag-and-drop. Drag a connection from an output handle to a target input. Conditions have **true/false** handles. Every node must be reachable from exactly one trigger; disconnected or cyclic graphs cannot be saved. Zoom, pan, minimap and auto-layout are available. Configure slash options, component custom IDs or UTC cron in trigger settings. The inspector includes an embed/buttons preview, image upload, saved embed cards, variable insertion and an advanced JSON field for structured inputs (including selects and modals). Imports enter as disabled drafts.
+
+### What can be built
+
+| Trigger | Actions and tools |
+|---|---|
+| Slash commands (string, integer, number, boolean, user, role, channel) | Reply, ephemeral response, DM, channel messages, edit/delete bot messages |
+| Member join/leave, non-bot message | Set/remove non-privileged roles, create private ticket channels |
+| Button, select menu, modal submit | Show a form, branch, send an embed, handle a selection |
+| Five-field UTC cron | Delays (1–30 s), allowlisted JSON APIs, persistent guild/user variables, arithmetic |
+
+Included packs: tickets (open/private room/close), self-service roles, welcome + autorole, moderated application forms, warnings. Packs create real flows and can be inspected before use. The bot must be **above** any role it assigns. No Administrator permission is requested. Channel deletion is restricted to builder ticket channels and their owner or a moderator with Manage Channels. Edit/delete-message targets must be authored by this bot.
+
+### Dashboard
+
+- **Обзор:** connection state, ping, active flows, runs in the last 24 h, language, log destination, editor roles.
+- **Сценарии:** filter, enable, duplicate, import/export, remove, edit and test.
+- **Переменные:** scope/user filtering by key and manual JSON editing.
+- **Журнал:** recent executions with per-step traces and status filtering. Owner-only access to the bounded, rotating application log.
+- System, light and dark themes; UI fonts are served locally. The interface is Russian; per-guild language controls runtime bot notices.
+
+## VPS, persistence and updates
+
+Default binding is **127.0.0.1**. Copy `.env.example` to `.env` and set `APP_ORIGIN=https://bots.your-domain.example` before first setup. Terminate TLS in a reverse proxy (for example Caddy: `reverse_proxy 127.0.0.1:3000`). Keep PostgreSQL/Redis and the setup code private. Non-loopback HTTP origins are rejected. The domain in Discord's redirect URI must match exactly. For public access to uploaded embed images Discord also needs HTTPS access to `/uploads/embeds/`.
+
+| Setting | Purpose |
+|---|---|
+| `APP_ORIGIN`, `PORT`, `BIND_IP` | Browser-visible origin and host port/bind. Change origin alongside port. |
+| `APP_SECRET` | Optional Base64 of 32 random bytes; otherwise persisted at first startup in `state`. Never replace on a working DB without a separate rekey plan. |
+| `DISCORD_TOKEN`, `DISCORD_CLIENT_SECRET`, `OWNER_DISCORD_ID` | Optional first-run defaults. Secrets are not prefilled into HTML or sent back to the browser. |
+| `HTTP_ALLOWED_HOSTS` | Exact comma-separated public DNS names. Empty disables HTTP nodes by default. Allow only specific services you control or trust. |
+| `PGHOST/PGPORT/PGUSER/PGDATABASE/PGPASSWORD[_FILE]`, `REDIS_URL` | Native deployment overrides; Compose already configures these. |
+| `STATE_DIR/UPLOAD_DIR/LOG_DIR` | Native deployment directories; defaults: state, uploads, logs. |
+
+The non-root app uses named volumes. The one-shot init service generates a per-install database password; PostgreSQL and the bot receive a read-only credential mount. Redis holds transient limits, not your source of truth. PostgreSQL schema changes use **TypeORM migrations**, never synchronize-on-start. Keep PostgreSQL internal. The bootstrapped PostgreSQL account owns its deployment DB; use a DBA-provisioned constrained account if connecting to shared infrastructure.
+
+**Before updating:** back up PostgreSQL and the **state, dbcred, uploads** volumes as one private recovery set; preserve your `.env` and the Compose project name. If `APP_SECRET` was supplied, back it up separately using a secret manager. A database-only restore will not recover encrypted tokens. Protect and restore-test backups. Stop writes for a consistent cut. Update the checkout, then `docker compose up -d --build`. Check `docker compose ps`, `/api/health`, and a disabled scenario’s dry run. Rolling back a schema change requires the matching application image and a matched database+key backup. **Do not run `docker compose down -v` on a live installation.**
+
+## Safety and verification
+
+[Security model & limitations](docs/security.md) · [Test & contribution guide](CONTRIBUTING.md) · [MIT License](LICENSE).
+
+This release is intended for a **single self-hosted instance** operated by trusted administrators. Offline fixtures exercise the application/Discord boundary; they do not prove permissions or OAuth policies on your actual Discord application. Complete the private-guild smoke checklist before using a production community. No bot token, hosted account, paid service or public deployment is included.
