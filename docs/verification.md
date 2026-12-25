@@ -1,0 +1,19 @@
+# v1.0.0 verification
+
+This repository contains the scoped implementation of the four-stage visual builder brief. Build/package version **1.0.0** does not by itself mean that a GitHub Release has been published, that Discord has approved privileged intents, or that a public deployment has been tested.
+
+## Checks performed during development
+
+- Strict TypeScript on the API, vue-tsc on Vue components, and a production Vite build with local fonts.
+- Eleven Node test groups including one integration test through a real HTTP listener. Local integration used **PostgreSQL 16.16** and **Redis 8.2.13**; CI targets **PostgreSQL 16 and Redis 7**. The first run applied the migration and a repeated migration found nothing to apply.
+- The HTTP suite completed two setup requests concurrently, observed one success and one 403, and checked that setup remained locked. Discord token/user identity was simulated. Session establishment used the application's state validation, signed cookies and callback. Wrong state/origin and a flow ID from a different guild were rejected.
+- Ten concurrent executions produced ten atomic increments, ten successful traces and ten recorded invocations. Dry-run did not alter any of these tables or execute its adapter. Slash registration was debounced into one REST adapter call; after disabling a flow its command was absent on the next sync. This tests the requested payload, **not Discord's live registration latency**.
+- A real eight-pixel-wide PNG uploaded through the API returned a sanitized WebP without EXIF and with nosniff. Invalid image content was refused. Action tests checked Discord.js payload serialization, button/select/modal IDs, role boundaries and private ticket permissions without sending a real message.
+- Chromium completed the five-step wizard, signed in against the local Discord fixture, and created, edited, saved, reloaded and dry-ran a flow. It added a delay block and joined it by dragging between canvas handles. Desktop (1440×900) and mobile (375×812), light and dark themes: rendered preview matched the sample user, no document overflow or page exceptions. The test refuses external browser requests. Five guild screens were opened.
+- Runtime npm audit after transitive dependency updates: **0 critical, 0 high, 2 moderate** on the NestJS 10 core/platform-express dependency chain. See the security note. A dependency audit is not a security certification.
+
+The local environment did not provide a Docker daemon. The separate GitHub Actions Compose job uses actual final containers, PostgreSQL 16/Redis 7, non-root UID, first-run key generation, setup-code protection and an application restart. See the exact run for each commit under Actions; do not infer CI success solely from the presence of the workflow.
+
+## Out of scope for automated acceptance
+
+No production credentials, public OAuth callback, real guild, public VPS, cloud deployment, or live moderation/role assignment were used. Discord permissions, privileged-intent approval, real gateway reconnects, and CDN access to uploaded images must be tested on a disposable guild before production use. The project is a single-replica self-hosted application, not a distributed durable workflow service. See the operator checklist in CONTRIBUTING.md.

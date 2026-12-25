@@ -4,6 +4,8 @@ Create a bot for your own Discord server without writing a bot process. Connect 
 
 **Self-hosted · Node.js 22 · NestJS 10 + Necord / discord.js 14 · PostgreSQL 16 · Redis 7 · Vue 3 + Vue Flow · MIT**
 
+[Инструкция на русском](docs/quickstart.ru.md) · [Verification report](docs/verification.md)
+
 ## Start locally
 
 Requires Docker Engine and the Compose v2 plugin, and your own application in the [Discord Developer Portal](https://discord.com/developers/applications).

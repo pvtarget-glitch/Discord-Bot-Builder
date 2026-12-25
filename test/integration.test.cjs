@@ -179,6 +179,66 @@ test(
       for (let i = 0; i < 10; i++)
         a.equal(await throttle(qkey, 10, 10000), true);
       a.equal(await throttle(qkey, 10, 10000), false);
+      const gateway = require("../dist/discord/gateway"),
+        sync = [];
+      gateway.client = {
+        isReady: () => true,
+        user: { id: fx.bot },
+        rest: { put: async (route, { body }) => sync.push({ route, body }) },
+        guilds: { cache: new Map() },
+      };
+      for (let j = 0; j < 3; j++) gateway.syncCommands(fx.guild);
+      await new Promise((resolve) => setTimeout(resolve, 2400));
+      a.equal(sync.length, 1);
+      a.ok(sync[0].route.endsWith("/guilds/" + fx.guild + "/commands"));
+      a.ok(sync[0].body.some((c) => c.name === "count"));
+      const updated = await call(path + "flows/" + f.id, "PUT", {
+        ...flow,
+        enabled: false,
+      });
+      a.equal(updated[0].status, 200);
+      await new Promise((resolve) => setTimeout(resolve, 2400));
+      a.equal(sync.length, 2);
+      a.ok(!sync[1].body.some((c) => c.name === "count"));
+      gateway.client = undefined;
+      const bin = await require("sharp")({
+          create: { width: 8, height: 6, channels: 3, background: "red" },
+        })
+          .png()
+          .toBuffer(),
+        fd = new FormData();
+      fd.append("file", new Blob([bin], { type: "image/png" }), "fixture.png");
+      const upload = await fetch(origin + "/api/" + path + "images", {
+        method: "POST",
+        headers: { Origin: origin, Cookie: cookie },
+        body: fd,
+      });
+      a.equal(upload.status, 201);
+      const img = await upload.json(),
+        res = await fetch(origin + img.url);
+      a.equal(res.headers.get("x-content-type-options"), "nosniff");
+      const out = await require("sharp")(
+        Buffer.from(await res.arrayBuffer()),
+      ).metadata();
+      a.equal(out.format, "webp");
+      a.equal(out.width, 8);
+      a.equal(out.exif, undefined);
+      const bad = new FormData();
+      bad.append(
+        "file",
+        new Blob(["not an image"], { type: "image/png" }),
+        "fixture.png",
+      );
+      a.equal(
+        (
+          await fetch(origin + "/api/" + path + "images", {
+            method: "POST",
+            headers: { Origin: origin, Cookie: cookie },
+            body: bad,
+          })
+        ).status,
+        400,
+      );
       await call(path + "flows/" + f.id, "DELETE");
       a.equal((await call(path + "flows/" + f.id))[0].status, 404);
     } finally {
