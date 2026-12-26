@@ -852,8 +852,12 @@ const { chromium } = require("playwright"),
       a.deepEqual(imported.triggerConfig, orig.triggerConfig);
       a.equal(await p.locator(".vue-flow__node").count(), orig.flowGraph.nodes.length);
       a.equal(await p.locator(".vue-flow__edge").count(), orig.flowGraph.edges.length);
+      const choices = p.locator(".simulation-entry select");
+      const labels = await choices.locator("option").allTextContents();
+      console.log("Imported fixture:", source.name, "nodes", orig.flowGraph.nodes.length, "edges", orig.flowGraph.edges.length, "test entries", labels);
       for (const [title, expected] of cases) {
-        await p.getByLabel(en["Что проверить"], {exact:true}).selectOption({label:title});
+        a.ok(labels.map(label => label.trim()).includes(title), "Imported entry missing: " + title);
+        await p.getByRole("combobox", {name:en["Что проверить"],exact:true}).selectOption({label:title});
         await p.getByRole("button", {name:en["Тестовый запуск"],exact:true}).click();
         await p.locator("section[aria-live]").getByText(expected,{exact:true}).waitFor();
       }

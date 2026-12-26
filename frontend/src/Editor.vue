@@ -1104,7 +1104,7 @@ function addButton() {
     >
       <label
         >{{ tr("Что проверить")
-        }}<select v-model="previewEntry">
+        }}<select v-model="previewEntry" :aria-label="tr('Что проверить')">
           <option v-for="choice in previewChoices" :value="choice.key">
             {{ choice.label }}
           </option>
