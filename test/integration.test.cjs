@@ -164,6 +164,19 @@ test(
         (await call(path + "flows/" + f.id + "/export"))[1].triggerType,
         "SLASH_COMMAND",
       );
+      const setGuildLanguage = async (language) => {
+        a.equal(
+          (
+            await call("guild/" + fx.guild, "PATCH", {
+              language,
+              editorRoleIds: [],
+              logChannelId: "",
+            })
+          )[0].status,
+          200,
+        );
+      };
+      await setGuildLanguage("en");
       a.equal(
         (
           await call(path + "templates/tickets", "POST", {
@@ -172,6 +185,19 @@ test(
           })
         )[1].count,
         3,
+      );
+      const panel = await repo("flow").findOneByOrFail({
+        guildId: fx.guild,
+        name: "Ticket panel",
+      });
+      const text = (x) =>
+        x.flowGraph.nodes.find((n) => n.type === "SEND_MESSAGE").data.text;
+      a.equal(text(panel), "Open a private ticket");
+      await setGuildLanguage("ru");
+      a.equal(
+        text((await call(path + "flows/" + panel.id))[1]),
+        "Open a private ticket",
+        "Existing content stays in its original language",
       );
       a.equal((await call(path + "logs?status=success"))[1].length, 10);
       a.equal((await call(path + "variables?q=count"))[1][0].value, 10);
@@ -200,6 +226,30 @@ test(
       await new Promise((resolve) => setTimeout(resolve, 2400));
       a.equal(sync.length, 2);
       a.ok(!sync[1].body.some((c) => c.name === "count"));
+      const silent = await call(path + "flows", "POST", {
+        ...flow,
+        enabled: false,
+      });
+      a.equal(silent[0].status, 201);
+      a.equal(
+        (
+          await call(path + "flows/" + silent[1].id, "PUT", {
+            ...flow,
+            enabled: false,
+          })
+        )[0].status,
+        200,
+      );
+      a.equal(
+        (await call(path + "flows/" + silent[1].id, "DELETE"))[0].status,
+        200,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2400));
+      a.equal(
+        sync.length,
+        2,
+        "draft-only operations must not call Discord command registration",
+      );
       gateway.client = undefined;
       const bin = await require("sharp")({
           create: { width: 8, height: 6, channels: 3, background: "red" },

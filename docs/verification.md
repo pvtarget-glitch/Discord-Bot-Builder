@@ -1,4 +1,16 @@
-# v1.0.0 verification
+# Verification
+
+## v1.1.0: learning studio and RU/EN dashboard
+
+Chromium changes language before sign-in, reloads, handles a rejected setup code in both languages and completes the English wizard. After OAuth it visits all six guild areas and three lessons in each language, viewport and theme; edits and checks previews without rewriting mixed-language text. A separate API test changes the guild language, installs an English ticket template and switches back, checking stored text is unchanged. The locale coverage test verifies static UI copy, placeholders and preset action/permission parity.
+
+The browser acceptance test starts from the guild overview, opens **Начать обучение**, visits all three lessons at 1440×900 and 375×812 in both themes, persists a self-reported completion through reload, and follows the ticket lesson to the real gallery. These navigation steps do not install a template.
+
+The greeting and conditional exercises share the production editor and dry-run endpoint. Checks assert the edited greeting and distinct true/false traces, no added flow or live log on preview, no upload/library-write controls during practice, and exactly one disabled flow on explicit save. The integration suite also checks that creating, editing and deleting a disabled slash draft does not issue command-registration requests. No global command cleanup or live Discord message is part of these tests.
+
+See the exact commit’s Actions run for build, browser, SQL/Redis integration and Docker results.
+
+## v1.0.0 baseline
 
 This repository contains the scoped implementation of the four-stage visual builder brief. Build/package version **1.0.0** does not by itself mean that a GitHub Release has been published, that Discord has approved privileged intents, or that a public deployment has been tested.
 

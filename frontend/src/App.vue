@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { tr, language, feedback } from "./i18n";
 import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Workflow,
   SunMoon,
   LayoutGrid,
-  Shapes,
+  BookOpen,
   Blocks,
   Database,
   ScrollText,
@@ -71,6 +72,7 @@ watch(
 );
 const nav = [
   ["overview", "Обзор", LayoutGrid],
+  ["learn", "Обучение", BookOpen],
   ["flows", "Сценарии", Workflow],
   ["templates", "Шаблоны", Blocks],
   ["variables", "Переменные", Database],
@@ -89,37 +91,53 @@ async function logout() {
     >
     <div class="top-tools">
       <label class="inline"
-        ><SunMoon :size="17" /><select v-model="theme" aria-label="Тема">
-          <option value="system">Системная</option>
-          <option value="light">Светлая</option>
-          <option value="dark">Тёмная</option>
+        ><select
+          v-model="language"
+          :aria-label="tr('Язык интерфейса')"
+          :title="
+            tr(
+              'Язык интерфейса не меняет язык бота и текст сохранённых сообщений.',
+            )
+          "
+        >
+          <option value="ru" lang="ru">Русский</option>
+          <option value="en" lang="en">English</option>
         </select></label
-      ><button v-if="app.me" @click="logout" title="Выйти">
+      >
+      <label class="inline"
+        ><SunMoon :size="17" /><select v-model="theme" :aria-label="tr('Тема')">
+          <option value="system">{{ tr("Системная") }}</option>
+          <option value="light">{{ tr("Светлая") }}</option>
+          <option value="dark">{{ tr("Тёмная") }}</option>
+        </select></label
+      ><button v-if="app.me" @click="logout" :title="tr('Выйти')">
         <LogOut :size="16" />
       </button>
     </div>
   </header>
   <div class="shell" :class="{ standalone: !route.params.gid }">
     <aside v-if="route.params.gid" class="side">
-      <small>РАБОЧЕЕ ПРОСТРАНСТВО</small>
-      <h3>{{ app.config.guild?.guildName || "Сервер" }}</h3>
+      <small>{{ tr("РАБОЧЕЕ ПРОСТРАНСТВО") }}</small>
+      <h3>{{ app.config.guild?.guildName || tr("Сервер") }}</h3>
       <nav>
         <router-link
           v-for="[slug, label, icon] in nav"
           :key="slug"
           :to="'/guild/' + route.params.gid + '/' + slug"
-          ><component :is="icon" :size="17" />{{ label }}</router-link
+          ><component :is="icon" :size="17" />{{ tr(label) }}</router-link
         >
       </nav>
     </aside>
     <main>
       <div v-if="app.error" role="alert" class="banner error">
-        {{ app.error }}
-        <button aria-label="Закрыть" @click="app.error = ''">×</button>
+        {{ feedback(app.error) }}
+        <button :aria-label="tr('Закрыть')" @click="app.error = ''">×</button>
       </div>
-      <div v-if="app.notice" role="status" class="banner">{{ app.notice }}</div>
+      <div v-if="app.notice" role="status" class="banner">
+        {{ feedback(app.notice) }}
+      </div>
       <router-view v-if="ready" :key="route.fullPath" />
-      <p v-else>Загрузка…</p>
+      <p v-else>{{ tr("Загрузка…") }}</p>
     </main>
   </div>
 </template>
