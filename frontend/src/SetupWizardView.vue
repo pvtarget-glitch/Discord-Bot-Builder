@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from "./i18n";
 import { ref } from "vue";
 import { Check, ChevronRight, ShieldCheck } from "lucide-vue-next";
 import { api, useApp } from "./lib";
@@ -72,86 +73,103 @@ async function next() {
 </script>
 <template>
   <section class="wizard">
-    <p class="kicker">ПЕРВЫЙ ЗАПУСК</p>
-    <h1>Подключите своего бота</h1>
-    <p class="muted">Пять шагов от пустого сервера до первого сценария.</p>
+    <p class="kicker">{{ tr("ПЕРВЫЙ ЗАПУСК") }}</p>
+    <h1>{{ tr("Подключите своего бота") }}</h1>
+    <p class="muted">
+      {{ tr("Пять шагов от пустого сервера до первого сценария.") }}
+    </p>
     <ol class="steps">
       <li
         v-for="(s, i) in stages"
         :key="s"
         :class="{ active: i === step, done: i < step }"
       >
-        <b>{{ step > i ? "✓" : i + 1 }}</b
-        >{{ s }}
+        <b>{{ step > i ? "✓" : i + 1 }}</b>{{ tr(s) }}
       </li>
     </ol>
     <form class="card stack" @submit.prevent="next">
       <template v-if="step === 0"
         ><ShieldCheck class="accent" />
-        <h2>Проверка системы</h2>
+        <h2>{{ tr("Проверка системы") }}</h2>
         <p>
-          Введите одноразовый код с вашего сервера. Он защищает незавершённую
-          установку от посторонних.
+          {{
+            tr(
+              "Введите одноразовый код с вашего сервера. Он защищает незавершённую установку от посторонних.",
+            )
+          }}
         </p>
         <code>docker compose exec bot cat /app/state/setup-code</code
         ><label
-          >Код установки<input
+          >{{ tr("Код установки")
+          }}<input
             v-model="code"
             type="password"
             autocomplete="off"
             required /></label></template
       ><template v-if="step === 1"
         ><p class="badge">
-          PostgreSQL ✓ · Redis {{ info.redis ? "✓" : "(резервный режим)" }} ·
-          Ключ и каталоги ✓
+          PostgreSQL ✓ · Redis {{ tr(info.redis ? "✓" : "(резервный режим)") }}
+          {{ tr("· Ключ и каталоги ✓") }}
         </p>
-        <h2>Токен и привилегированные intents</h2>
+        <h2>{{ tr("Токен и привилегированные intents") }}</h2>
         <p>
-          В
+          {{ tr("В") }}
           <a
             href="https://discord.com/developers/applications"
             target="_blank"
             rel="noopener"
             >Discord Developer Portal</a
           >
-          откройте приложение → Bot. Включите Server Members Intent и Message
-          Content Intent. Скопируйте Bot Token.
+          {{
+            tr(
+              "откройте приложение → Bot. Включите Server Members Intent и Message Content Intent. Скопируйте Bot Token.",
+            )
+          }}
         </p>
         <label
           >Bot Token<input
             v-model="token"
             type="password"
             autocomplete="new-password"
-            :placeholder="info.tokenConfigured ? 'Уже задан в .env' : ''"
+            :placeholder="info.tokenConfigured ? tr('Уже задан в .env') : ''"
             :required="!info.tokenConfigured" /></label></template
       ><template v-if="step === 2"
         ><div class="badge">
-          <Check :size="14" /> Подключён бот: {{ bot.username }}
+          <Check :size="14" /> {{ tr("Подключён бот:") }} {{ bot.username }}
         </div>
-        <h2>Вход администратора</h2>
+        <h2>{{ tr("Вход администратора") }}</h2>
         <label
           >Client Secret<input
             v-model="secret"
             type="password"
             autocomplete="new-password"
             :required="!info.secretConfigured"
-            :placeholder="info.secretConfigured ? 'Задан в .env' : ''" /></label
+            :placeholder="
+              info.secretConfigured ? tr('Задан в .env') : ''
+            " /></label
         ><label
-          >Discord User ID владельца<input
+          >{{ tr("Discord User ID владельца")
+          }}<input
             v-model.trim="owner"
             required
             pattern="[1-9][0-9]{15,19}" /></label
         ><label>Redirect URI<input :value="info.redirectUri" readonly /></label
-        ><button type="button" @click="copyUri">Скопировать URI</button
-        ><small>Добавьте этот адрес в OAuth2 → Redirects.</small></template
+        ><button type="button" @click="copyUri">
+          {{ tr("Скопировать URI") }}</button
+        ><small>{{
+          tr("Добавьте этот адрес в OAuth2 → Redirects.")
+        }}</small></template
       ><template v-if="step === 3"
-        ><h2>Первый набор сценариев</h2>
-        <a class="btn" :href="bot.invite" rel="noopener" target="_blank"
-          >Пригласить бота на сервер ↗</a
-        >
+        ><h2>{{ tr("Первый набор сценариев") }}</h2>
+        <a class="btn" :href="bot.invite" rel="noopener" target="_blank">{{
+          tr("Пригласить бота на сервер ↗")
+        }}</a>
         <p>
-          Выберите наборы. На странице шаблонов свяжите их с реальными каналами
-          и ролями.
+          {{
+            tr(
+              "Выберите наборы. На странице шаблонов свяжите их с реальными каналами и ролями.",
+            )
+          }}
         </p>
         <label
           class="inline"
@@ -161,30 +179,39 @@ async function next() {
             ['roles', 'Меню ролей'],
             ['warns', 'Модерация'],
           ]"
-          ><input type="checkbox" v-model="presets" :value="v" />{{ s }}</label
+          ><input type="checkbox" v-model="presets" :value="v" />{{
+            tr(s)
+          }}</label
         ></template
       ><template v-if="step === 4"
-        ><h2>Готово к запуску</h2>
+        ><h2>{{ tr("Готово к запуску") }}</h2>
         <p>
-          Бот: <strong>{{ bot.username }}</strong>. Владелец:
+          {{ tr("Бот:") }} <strong>{{ bot.username }}</strong>{{
+            tr(". Владелец:")
+          }}
           <code>{{ owner }}</code>.
         </p>
         <p>
-          После запуска мастер заблокируется. Авторизация в панели будет
-          доступна через Discord.
+          {{
+            tr(
+              "После запуска мастер заблокируется. Авторизация в панели будет доступна через Discord.",
+            )
+          }}
         </p></template
       >
       <div class="actions">
-        <button type="button" v-if="step > 0" @click="step--">Назад</button
-        ><button class="primary" :disabled="busy">
+        <button type="button" v-if="step > 0" @click="step--">
+          {{ tr("Назад") }}</button><button class="primary" :disabled="busy">
           {{
-            busy
-              ? "Проверяем…"
-              : step === 4
-                ? "Запустить бота"
-                : step === 1
-                  ? "Проверить токен"
-                  : "Продолжить"
+            tr(
+              busy
+                ? "Проверяем…"
+                : step === 4
+                  ? "Запустить бота"
+                  : step === 1
+                    ? "Проверить токен"
+                    : "Продолжить",
+            )
           }}
           <ChevronRight :size="16" />
         </button>

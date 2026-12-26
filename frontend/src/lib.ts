@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { defineStore } from "pinia";
 import { ref } from "vue";
 export type D = Record<string, any>;
@@ -77,7 +78,7 @@ export const cleanFlow = (f: D) =>
       .map((k) => [k, f[k]]),
   );
 export const blank = () => ({
-  name: "Новый сценарий",
+  name: tr("Новый сценарий"),
   description: "",
   enabled: false,
   triggerType: "SLASH_COMMAND",
@@ -91,7 +92,7 @@ export const blank = () => ({
       {
         id: "hello",
         type: "SEND_MESSAGE",
-        data: { mode: "reply", text: "Привет, {{user.username}}!" },
+        data: { mode: "reply", text: tr("Привет, {{user.username}}!") },
         position: { x: 310, y: 110 },
       },
     ],

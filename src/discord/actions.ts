@@ -52,19 +52,20 @@ export function messagePayload(d: Dict) {
         ),
       ),
     );
-  if (d.select?.customId)
+  if (d.select?.customId) {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId(d.select.customId)
+      .addOptions(
+        (d.select.options || [])
+          .slice(0, 25)
+          .map((o: Dict) => ({ label: o.label, value: o.value })),
+      );
+    // Omit an unset placeholder so the Discord client can use its own locale.
+    if (d.select.placeholder) menu.setPlaceholder(d.select.placeholder);
     components.push(
-      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        new StringSelectMenuBuilder()
-          .setCustomId(d.select.customId)
-          .setPlaceholder(d.select.placeholder || "Choose an option")
-          .addOptions(
-            (d.select.options || [])
-              .slice(0, 25)
-              .map((o: Dict) => ({ label: o.label, value: o.value })),
-          ),
-      ),
+      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu),
     );
+  }
   return {
     content: d.text ? String(d.text).slice(0, 2000) : undefined,
     embeds,

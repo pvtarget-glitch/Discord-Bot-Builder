@@ -87,7 +87,10 @@ test("all mapped presets compile; moderation buttons/commands are role-gated", (
     n += fs.length;
     for (const f of fs) {
       a.ok(f.executionPlan.nodes.start);
-      if (f.name.startsWith("Decision") || f.name === "Warn member")
+      if (
+        ["apply-yes", "apply-no"].includes(f.triggerConfig.customId) ||
+        f.triggerConfig.name === "warn"
+      )
         a.deepEqual(f.allowedRoleIds, [m.moderatorRole]);
     }
   }

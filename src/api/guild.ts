@@ -253,7 +253,8 @@ export class GuildApi {
     @Body() b: any,
   ) {
     const { uid } = await grant(r, g);
-    const fs = presets(k, b);
+    const guild = await repo("guild").findOneByOrFail({ guildId: g });
+    const fs = presets(k, b, guild.language === "en" ? "en" : "ru");
     await db.transaction(async (em) => {
       await em.insert(
         "bot_flows",

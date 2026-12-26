@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 import { blank, type D } from "./lib";
 
 export const lessons = [
@@ -84,8 +85,8 @@ export function exercise(kind: Practice): D {
   if (kind === "hello")
     return {
       ...blank(),
-      name: "Практика: приветствие",
-      description: "Учебная команда с подстановкой имени.",
+      name: tr("Практика: приветствие"),
+      description: tr("Учебная команда с подстановкой имени."),
       enabled: false,
     };
   const n = (id: string, type: string, x: number, y: number, data: D = {}) => ({
@@ -101,16 +102,16 @@ export function exercise(kind: Practice): D {
   });
   return {
     ...blank(),
-    name: "Практика: встреча",
-    description: "Две ветки ответа на параметр команды.",
+    name: tr("Практика: встреча"),
+    description: tr("Две ветки ответа на параметр команды."),
     enabled: false,
     triggerConfig: {
       name: "checkin",
-      description: "Отметиться на встрече",
+      description: tr("Отметиться на встрече"),
       options: [
         {
           name: "value",
-          description: "Введите yes или no",
+          description: tr("Введите yes или no"),
           type: "STRING",
           required: true,
         },
@@ -126,11 +127,11 @@ export function exercise(kind: Practice): D {
         }),
         n("yes", "SEND_MESSAGE", 455, 65, {
           mode: "reply",
-          text: "До встречи, {{user.username}}!",
+          text: tr("До встречи, {{user.username}}!"),
         }),
         n("no", "SEND_MESSAGE", 455, 215, {
           mode: "reply",
-          text: "В другой раз, {{user.username}}.",
+          text: tr("В другой раз, {{user.username}}."),
         }),
       ],
       edges: [

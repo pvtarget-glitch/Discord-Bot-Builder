@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, displayCode } from "./i18n";
 import { computed } from "vue";
 import { useApp, type D } from "./lib";
 const p = defineProps<{ modelValue: string; type: string }>(),
@@ -28,19 +29,21 @@ function value(e: Event) {
     <template v-if="type === 'SLASH_COMMAND'"
       ><div class="grid">
         <label
-          >Имя команды<input
+          >{{ tr("Имя команды")
+          }}<input
             :value="cfg.name"
             @input="edit('name', value($event))"
             placeholder="hello" /></label
         ><label
-          >Описание команды<input
+          >{{ tr("Описание команды")
+          }}<input
             :value="cfg.description"
             @input="edit('description', value($event))"
         /></label>
       </div>
       <div class="card stack" v-for="(o, i) in cfg.options">
         <div class="row">
-          <strong>Опция {{ Number(i) + 1 }}</strong
+          <strong>{{ tr("Опция") }} {{ Number(i) + 1 }}</strong
           ><button
             @click="
               edit(
@@ -49,23 +52,27 @@ function value(e: Event) {
               )
             "
           >
-            Убрать опцию
+            {{ tr("Убрать опцию") }}
           </button>
         </div>
         <label
-          >Имя опции<input
+          >{{ tr("Имя опции")
+          }}<input
             :value="o.name"
             @input="opt(Number(i), 'name', value($event))" /></label
         ><label
-          >Подсказка<input
+          >{{ tr("Подсказка")
+          }}<input
             :value="o.description"
             @input="opt(Number(i), 'description', value($event))" /></label
         ><label
-          >Тип<select
+          >{{ tr("Тип")
+          }}<select
             :value="o.type"
             @change="opt(Number(i), 'type', value($event))"
           >
             <option
+              :value="s"
               v-for="s in [
                 'STRING',
                 'INTEGER',
@@ -76,7 +83,7 @@ function value(e: Event) {
                 'CHANNEL',
               ]"
             >
-              {{ s }}
+              {{ displayCode(s) }}
             </option>
           </select></label
         ><label class="inline"
@@ -90,7 +97,7 @@ function value(e: Event) {
                 ($event.target as HTMLInputElement).checked,
               )
             "
-          />Обязательная</label
+          />{{ tr("Обязательная") }}</label
         >
       </div>
       <button
@@ -99,40 +106,42 @@ function value(e: Event) {
             ...(cfg.options || []),
             {
               name: 'option' + ((cfg.options || []).length + 1),
-              description: 'Аргумент команды',
+              description: tr('Аргумент команды'),
               type: 'STRING',
               required: false,
             },
           ])
         "
       >
-        Добавить опцию команды
+        {{ tr("Добавить опцию команды") }}
       </button></template
     ><template
       v-if="type === 'EVENT_MESSAGE_CREATE' || type === 'CRON_SCHEDULE'"
       ><label
-        >Канал<select
+        >{{ tr("Канал")
+        }}<select
           :value="cfg.channelId"
           @change="edit('channelId', value($event))"
         >
-          <option value="">Не указан</option>
+          <option value="">{{ tr("Не указан") }}</option>
           <option v-for="c in app.config.channels" :value="c.id">
             {{ c.name }}
           </option>
         </select></label
       ><label v-if="type === 'EVENT_MESSAGE_CREATE'"
-        >Искомое слово<input
+        >{{ tr("Искомое слово")
+        }}<input
           :value="cfg.word"
           @input="edit('word', value($event))" /></label
       ><label v-else
-        >Расписание UTC (5 полей cron)<input
+        >{{ tr("Расписание UTC (5 полей cron)")
+        }}<input
           :value="cfg.cron"
           @input="edit('cron', value($event))"
           placeholder="0 9 * * *" /></label></template
     ><label v-if="type.startsWith('COMPONENT_')"
-      >Custom ID компонента<input
-        :value="cfg.customId"
-        @input="edit('customId', value($event))"
+      >{{ tr("Custom ID компонента")
+      }}<input :value="cfg.customId" @input="edit('customId', value($event))"
     /></label>
   </section>
 </template>

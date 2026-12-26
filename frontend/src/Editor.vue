@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, displayCode, feedback, appJson } from "./i18n";
 import TriggerForm from "./TriggerForm.vue";
 import ComponentForm from "./ComponentForm.vue";
 import { ref, computed, onMounted, nextTick } from "vue";
@@ -15,14 +16,22 @@ import {
 import { Background } from "@vue-flow/background";
 import { Controls } from "@vue-flow/controls";
 import { MiniMap } from "@vue-flow/minimap";
-import { Play, Save, GitBranch } from "lucide-vue-next";
+import {
+  Play,
+  Save,
+  GitBranch,
+  Plus,
+  Minus,
+  Maximize,
+  MousePointer2,
+} from "lucide-vue-next";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import "@vue-flow/controls/dist/style.css";
 import "@vue-flow/minimap/dist/style.css";
 import { api, cleanFlow, useApp, type D } from "./lib";
 import { exercise, isPractice, lessons } from "./lessons";
-import { defaults, labels, vars, triggerDefs } from "./blocks";
+import { newBlock, defaults, labels, vars, triggerDefs } from "./blocks";
 const app = useApp(),
   r = useRoute(),
   router = useRouter(),
@@ -101,7 +110,7 @@ function add(kind: string, pos?: { x: number; y: number }) {
       x: 80 + nodes.value.length * 105,
       y: 100 + (nodes.value.length % 3) * 70,
     },
-    data: { kind, config: structuredClone(defaults[kind]) },
+    data: { kind, config: newBlock(kind) },
   };
   nodes.value.push(n);
   select(n.id);
@@ -173,7 +182,7 @@ function payload() {
   if (!f.value) throw Error("Загрузка…");
   return {
     ...cleanFlow(f.value),
-    triggerConfig: JSON.parse(trig.value),
+    triggerConfig: appJson(trig.value),
     allowedRoleIds: rs.value
       .split(",")
       .map((s) => s.trim())
@@ -210,7 +219,7 @@ async function save() {
 async function test() {
   trace.value = await api(path + "dry-run", "POST", {
     flow: payload(),
-    sample: JSON.parse(samples.value),
+    sample: appJson(samples.value),
   });
   if (practice) {
     await nextTick();
@@ -229,7 +238,7 @@ function addButton() {
   d.buttons ||= [];
   if (d.buttons.length < 5)
     d.buttons.push({
-      label: "Кнопка",
+      label: tr("Кнопка"),
       customId: "button" + (d.buttons.length + 1),
       style: "primary",
     });
@@ -249,43 +258,45 @@ async function upload(e: Event) {
     ><div class="row heading">
       <div>
         <p class="kicker">
-          {{ practice ? "УЧЕБНЫЙ ТРЕНАЖЁР" : "ВИЗУАЛЬНЫЙ РЕДАКТОР" }}
+          {{ tr(practice ? "УЧЕБНЫЙ ТРЕНАЖЁР" : "ВИЗУАЛЬНЫЙ РЕДАКТОР") }}
         </p>
         <h1>{{ f.name }}</h1>
       </div>
       <div class="actions">
         <button @click="go(test)" :disabled="saving">
-          <Play :size="16" /> Тестовый запуск</button
+          <Play :size="16" /> {{ tr("Тестовый запуск") }}</button
         ><button class="primary" @click="go(save)" :disabled="saving">
           <Save :size="16" />
-          {{ practice ? "Сохранить как черновик" : "Сохранить" }}
+          {{ tr(practice ? "Сохранить как черновик" : "Сохранить") }}
         </button>
       </div>
     </div>
     <section
       v-if="lesson"
       class="card sheet practice-tip"
-      aria-label="Подсказки тренажёра"
+      :aria-label="tr('Подсказки тренажёра')"
     >
-      <router-link :to="'/guild/' + r.params.gid + '/learn/' + practice"
-        >← Вернуться к уроку</router-link
-      >
-      <h2>{{ lesson.title }}</h2>
+      <router-link :to="'/guild/' + r.params.gid + '/learn/' + practice">{{
+        tr("← Вернуться к уроку")
+      }}</router-link>
+      <h2>{{ tr(lesson.title) }}</h2>
       <p>
-        Это несохранённый пример. Меняйте его свободно: выход сбрасывает
-        изменения. В Discord ничего не отправится.
+        {{
+          tr(
+            "Это несохранённый пример. Меняйте его свободно: выход сбрасывает изменения. В Discord ничего не отправится.",
+          )
+        }}
       </p>
       <details>
-        <summary>Показать шаги урока</summary>
+        <summary>{{ tr("Показать шаги урока") }}</summary>
         <ol>
           <li v-for="[title, note] in lesson.steps" :key="title">
-            <strong>{{ title }}.</strong> {{ note }}
+            <strong>{{ tr(title) }}.</strong> {{ tr(note) }}
           </li>
         </ol>
       </details>
       <div v-if="practice === 'branch'" class="actions">
-        <strong>Проверить ветку:</strong
-        ><button
+        <strong>{{ tr("Проверить ветку:") }}</strong><button
           v-for="v in ['yes', 'no']"
           :aria-pressed="JSON.stringify({ args: { value: v } }) === samples"
           @click="
@@ -293,54 +304,63 @@ async function upload(e: Event) {
             trace = null;
           "
         >
-          Подставить {{ v }}
+          {{ tr("Подставить") }} {{ v }}
         </button>
       </div>
     </section>
     <details>
-      <summary>Настройки сценария и триггера</summary>
+      <summary>{{ tr("Настройки сценария и триггера") }}</summary>
       <div class="grid">
-        <label>Название<input v-model="f.name" /></label
+        <label>{{ tr("Название") }}<input v-model="f.name" /></label
         ><label
-          >Тип триггера<select
+          >{{ tr("Тип триггера")
+          }}<select
             v-model="f.triggerType"
             @change="trig = JSON.stringify(triggerDefs[f.triggerType], null, 2)"
           >
-            <option v-for="(_, k) in triggerDefs">{{ k }}</option>
+            <option v-for="(_, k) in triggerDefs" :value="k">
+              {{ displayCode(String(k)) }}
+            </option>
           </select></label
         ><label
-          >Cooldown, секунд<input
+          >{{ tr("Cooldown, секунд")
+          }}<input
             type="number"
             v-model.number="f.cooldownSeconds"
             min="0"
             max="86400" /></label
-        ><label>Роли доступа (ID, через запятую)<input v-model="rs" /></label
-        ><label>Описание<input v-model="f.description" /></label
+        ><label
+          >{{ tr("Роли доступа (ID, через запятую)")
+          }}<input v-model="rs" /></label
+        ><label>{{ tr("Описание") }}<input v-model="f.description" /></label
         ><label class="inline" v-if="!practice"
-          ><input type="checkbox" v-model="f.enabled" />Включён</label
+          ><input type="checkbox" v-model="f.enabled" />{{
+            tr("Включён")
+          }}</label
         ><label class="inline"
-          ><input type="checkbox" v-model="f.ephemeralReply" />Эфемерные
-          ответы</label
+          ><input type="checkbox" v-model="f.ephemeralReply" />{{
+            tr("Эфемерные ответы")
+          }}</label
         >
       </div>
       <TriggerForm v-model="trig" :type="f.triggerType" />
       <details>
-        <summary>Параметры триггера JSON</summary>
+        <summary>{{ tr("Параметры триггера JSON") }}</summary>
         <textarea v-model="trig" class="mono"></textarea>
       </details>
     </details>
     <div class="editor-grid sheet">
       <aside class="card palette">
-        <h2>Блоки</h2>
-        <small>Нажмите или перетащите</small
-        ><template v-for="(label, k) in labels"
+        <h2>{{ tr("Блоки") }}</h2>
+        <small>{{ tr("Нажмите или перетащите") }}</small><template
+          v-for="(label, k) in labels"
           ><button
             v-if="k !== 'TRIGGER'"
             draggable="true"
             @dragstart="drag($event, String(k))"
             @click="add(String(k))"
           >
-            {{ label }}
+            {{ tr(label) }}
           </button></template
         >
       </aside>
@@ -364,7 +384,7 @@ async function upload(e: Event) {
                   type="target"
                   :position="Position.Left"
                 /><small>{{ data.kind }}</small
-                ><strong>{{ labels[data.kind] }}</strong
+                ><strong>{{ tr(labels[data.kind]) }}</strong
                 ><template v-if="data.kind === 'CONDITION'"
                   ><Handle
                     id="true"
@@ -381,33 +401,70 @@ async function upload(e: Event) {
                   type="source"
                   :position="Position.Right"
                 /></div></template
-            ><Background /><MiniMap /><Controls
-          /></VueFlow>
+            ><Background /><MiniMap /><Controls>
+              <template #icon-zoom-in
+                ><Plus aria-hidden="true" /><span class="sr-only">{{
+                  tr("Увеличить масштаб")
+                }}</span></template
+              >
+              <template #icon-zoom-out
+                ><Minus aria-hidden="true" /><span class="sr-only">{{
+                  tr("Уменьшить масштаб")
+                }}</span></template
+              >
+              <template #icon-fit-view
+                ><Maximize aria-hidden="true" /><span class="sr-only">{{
+                  tr("Показать весь граф")
+                }}</span></template
+              >
+              <template #icon-lock
+                ><MousePointer2 aria-hidden="true" /><span class="sr-only">{{
+                  tr("Разблокировать граф")
+                }}</span></template
+              >
+              <template #icon-unlock
+                ><MousePointer2 aria-hidden="true" /><span class="sr-only">{{
+                  tr("Заблокировать граф")
+                }}</span></template
+              >
+            </Controls></VueFlow
+          >
         </div>
         <div class="actions">
-          <button @click="align">Выровнять граф</button
-          ><button v-if="selectedEdge" @click="unselect">Удалить связь</button>
+          <button @click="align">{{ tr("Выровнять граф") }}</button><button
+            v-if="selectedEdge"
+            @click="unselect"
+          >
+            {{ tr("Удалить связь") }}
+          </button>
         </div>
-        <small
-          >Соедините выход блока со входом следующего. У условия зелёный выход
-          означает «да», красный «нет».</small
-        >
+        <small>{{
+          tr(
+            "Соедините выход блока со входом следующего. У условия зелёный выход означает «да», красный «нет».",
+          )
+        }}</small>
       </div>
       <section class="card inspector stack" v-if="node">
-        <h2>{{ labels[node.data.kind] }}</h2>
+        <h2>{{ tr(labels[node.data.kind]) }}</h2>
         <template v-if="node.data.kind === 'TRIGGER'"
-          ><p>Триггер настраивается над холстом.</p></template
+          ><p>{{ tr("Триггер настраивается над холстом.") }}</p></template
         ><template v-else
           ><template v-for="(v, k) in node.data.config"
             ><label v-if="k === 'mode'"
-              >Доставка<select v-model="node.data.config[k]">
-                <option v-for="m in ['reply', 'ephemeral', 'channel', 'dm']">
-                  {{ m }}
+              >{{ tr("Доставка")
+              }}<select v-model="node.data.config[k]">
+                <option
+                  :value="m"
+                  v-for="m in ['reply', 'ephemeral', 'channel', 'dm']"
+                >
+                  {{ displayCode(String(m)) }}
                 </option>
               </select></label
             ><label v-else-if="k === 'operator'"
-              >Сравнение<select v-model="node.data.config[k]">
+              >{{ tr("Сравнение")
+              }}<select v-model="node.data.config[k]">
                 <option
+                  :value="op"
                   v-for="op in [
                     'HAS_ROLE',
                     'NOT_HAS_ROLE',
@@ -423,14 +480,14 @@ async function upload(e: Event) {
                     'LESS_OR_EQUAL',
                   ]"
                 >
-                  {{ op }}
+                  {{ displayCode(String(op)) }}
                 </option>
               </select></label
             ><label v-else-if="typeof v === 'string'"
-              >{{ k
+              >{{ displayCode(String(k))
               }}<textarea
                 v-if="k === 'text'"
-                aria-label="Текст сообщения"
+                :aria-label="tr('Текст сообщения')"
                 v-model="node.data.config[k]"
                 @focus="targetField = String(k)"
               ></textarea
@@ -439,13 +496,14 @@ async function upload(e: Event) {
                 v-model="node.data.config[k]"
                 @focus="targetField = String(k)" /></label
             ><label v-else-if="typeof v === 'number'"
-              >{{ k
+              >{{ displayCode(String(k))
               }}<input
                 type="number"
                 v-model.number="node.data.config[k]" /></label></template
           ><label
-            >Вставить переменную<select v-model="varSel" @change="insertVar">
-              <option value="">Выберите…</option>
+            >{{ tr("Вставить переменную")
+            }}<select v-model="varSel" @change="insertVar">
+              <option value="">{{ tr("Выберите…") }}</option>
               <option v-for="v in vars">{{ v }}</option>
             </select></label
           >
@@ -455,14 +513,15 @@ async function upload(e: Event) {
                 node.data.config.mode === 'channel' &&
                 !Object.hasOwn(node.data.config, 'channelId')
               "
-              >Канал<select
+              >{{ tr("Канал")
+              }}<select
                 @change="
                   node.data.config.channelId = (
                     $event.target as HTMLSelectElement
                   ).value
                 "
               >
-                <option>Текущий</option>
+                <option value="">{{ tr("Текущий") }}</option>
                 <option v-for="c in app.config.channels" :value="c.id">
                   {{ c.name }}
                 </option>
@@ -476,29 +535,33 @@ async function upload(e: Event) {
                 }
               "
             >
-              Настроить Embed</button
+              {{ tr("Настроить Embed") }}</button
             ><template v-if="node.data.config.embed"
               ><label
-                >Заголовок Embed<input
-                  v-model="node.data.config.embed.title" /></label
+                >{{ tr("Заголовок Embed")
+                }}<input v-model="node.data.config.embed.title" /></label
               ><label
-                >Описание Embed<textarea
+                >{{ tr("Описание Embed")
+                }}<textarea
                   v-model="node.data.config.embed.description"
                 /></label
               ><label
-                >Цвет<input
+                >{{ tr("Цвет")
+                }}<input
                   type="color"
                   v-model="node.data.config.embed.color" /></label
               ><label
-                >Изображение URL<input
-                  v-model="node.data.config.embed.image" /></label
+                >{{ tr("Изображение URL")
+                }}<input v-model="node.data.config.embed.image" /></label
               ><label v-if="!practice"
-                >Загрузить изображение<input
+                >{{ tr("Загрузить изображение")
+                }}<input
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
                   @change="go(() => upload($event))" /></label
               ><label v-if="!practice"
-                >Имя шаблона Embed<input v-model="embedName" /></label
+                >{{ tr("Имя шаблона Embed")
+                }}<input v-model="embedName" /></label
               ><button
                 v-if="!practice"
                 @click="
@@ -513,10 +576,11 @@ async function upload(e: Event) {
                   })
                 "
               >
-                Сохранить шаблон Embed
+                {{ tr("Сохранить шаблон Embed") }}
               </button></template
             ><label v-if="savedEmbeds.length"
-              >Шаблон Embed<select
+              >{{ tr("Шаблон Embed")
+              }}<select
                 @change="
                   (e) => {
                     const a = savedEmbeds.find(
@@ -533,18 +597,18 @@ async function upload(e: Event) {
                   }
                 "
               >
-                <option value="">Выберите…</option>
+                <option value="">{{ tr("Выберите…") }}</option>
                 <option v-for="b in savedEmbeds" :value="b.id">
                   {{ b.name }}
                 </option>
               </select></label
             >
-            <button @click="addButton">Добавить кнопку</button>
+            <button @click="addButton">{{ tr("Добавить кнопку") }}</button>
             <div v-for="(b, i) in node.data.config.buttons" class="stack">
-              <label>Текст кнопки<input v-model="b.label" /></label
+              <label>{{ tr("Текст кнопки") }}<input v-model="b.label" /></label
               ><label>Custom ID<input v-model="b.customId" /></label
               ><button @click="node.data.config.buttons.splice(i, 1)">
-                Убрать кнопку
+                {{ tr("Убрать кнопку") }}
               </button>
             </div>
             <div class="preview">
@@ -572,26 +636,26 @@ async function upload(e: Event) {
               }
             "
           >
-            <summary>Все поля (JSON)</summary>
+            <summary>{{ tr("Все поля (JSON)") }}</summary>
             <textarea v-model="adv" class="mono"></textarea
             ><button
               @click="
                 go(async () => {
-                  node!.data.config = JSON.parse(adv);
+                  node!.data.config = appJson(adv);
                 })
               "
             >
-              Применить поля
+              {{ tr("Применить поля") }}
             </button>
           </details>
           <button class="danger" @click="unselect">
-            Удалить блок
+            {{ tr("Удалить блок") }}
           </button></template
         >
       </section>
     </div>
     <details>
-      <summary>Тестовые входные данные</summary>
+      <summary>{{ tr("Тестовые входные данные") }}</summary>
       <textarea v-model="samples" class="mono" />
     </details>
     <section
@@ -601,11 +665,14 @@ async function upload(e: Event) {
       tabindex="-1"
       aria-live="polite"
     >
-      <h2>Трассировка · {{ trace.status }}</h2>
-      <p>{{ trace.errorMessage }}</p>
+      <h2>
+        {{ tr("Трассировка ·") }}
+        {{ displayCode(trace.status) + " (" + trace.status + ")" }}
+      </h2>
+      <p>{{ feedback(trace.errorMessage) }}</p>
       <div v-for="s in trace.trace">
         <code
-          >{{ s.nodeId }} · {{ s.type }} · {{ s.status }}
+          >{{ s.nodeId }} · {{ s.type }} · {{ displayCode(s.status) }}
           {{ s.branch || "" }}</code
         >
         <p v-if="s.preview" class="preview">{{ s.preview }}</p>

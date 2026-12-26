@@ -1,3 +1,4 @@
+import { tr } from "./i18n";
 export const defaults: Record<string, Record<string, any>> = {
   TRIGGER: {},
   SEND_MESSAGE: { mode: "reply", text: "Привет, {{user.username}}!" },
@@ -71,3 +72,14 @@ export const triggerDefs: Record<string, Record<string, any>> = {
   COMPONENT_MODAL: { customId: "survey" },
   CRON_SCHEDULE: { cron: "0 9 * * *", channelId: "" },
 };
+
+// Localize only trusted starter content when a new block is created; never rewrite saved data.
+export function newBlock(kind: string) {
+  const block = structuredClone(defaults[kind]);
+  if (typeof block.text === "string") block.text = tr(block.text);
+  if (kind === "SHOW_MODAL") {
+    block.title = tr(block.title);
+    block.fields[0].label = tr(block.fields[0].label);
+  }
+  return block;
+}

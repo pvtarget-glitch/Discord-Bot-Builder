@@ -4,7 +4,7 @@ Create a bot for your own Discord server without writing a bot process. Connect 
 
 **Self-hosted · Node.js 22 · NestJS 10 + Necord / discord.js 14 · PostgreSQL 16 · Redis 7 · Vue 3 + Vue Flow · MIT**
 
-[Инструкция на русском](docs/quickstart.ru.md) · [Мастерская сценариев: примеры](docs/academy.ru.md) · [Verification report](docs/verification.md)
+First-time setup: [Русский](docs/quickstart.ru.md) / [English](docs/quickstart.en.md) · Workshop: [Русский](docs/academy.ru.md) / [English](docs/academy.en.md) · [Verification report](docs/verification.md)
 
 ## Start locally
 
@@ -20,7 +20,7 @@ The app starts the gateway without restarting the web process. The setup API ret
 
 ## Learn in the dashboard (v1.1.0)
 
-Open your guild → **Обучение** or choose **Начать обучение** on the overview. Try a personal greeting, compare both branches of a parameterized slash command, and learn how to install a ticket pack. The first two lessons use the real editor and server-side dry run. Playing, editing and leaving the exercise does not create or enable a flow. Only **Сохранить как черновик** saves a new disabled draft. See the [illustrated-by-example guide](docs/academy.ru.md).
+Open your guild → **Learn / Обучение** or choose **Start learning / Начать обучение** on the overview. Try a personal greeting, compare both branches of a parameterized slash command, and learn how to install a ticket pack. The first two lessons use the real editor and server-side dry run. Playing, editing and leaving the exercise does not create or enable a flow. Only **Save as draft / Сохранить как черновик** saves a new disabled draft. See the [step-by-step lessons](docs/academy.en.md).
 
 ## First flow in two minutes
 
@@ -45,7 +45,7 @@ Included packs: tickets (open/private room/close), self-service roles, welcome +
 - **Сценарии:** filter, enable, duplicate, import/export, remove, edit and test.
 - **Переменные:** scope/user filtering by key and manual JSON editing.
 - **Журнал:** recent executions with per-step traces and status filtering. Owner-only access to the bounded, rotating application log.
-- System, light and dark themes; UI fonts are served locally. The interface is Russian; per-guild language controls runtime bot notices.
+- System, light and dark themes; UI fonts are served locally. Switch the entire dashboard between Russian and English in the top bar, before or after signing in. The preference is stored in this browser. The separate **Bot response language** setting applies to runtime notices and new template installations on one server; it never rewrites existing flow names or message text.
 
 ## VPS, persistence and updates
 

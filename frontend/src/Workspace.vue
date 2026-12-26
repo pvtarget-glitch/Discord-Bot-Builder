@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, language, displayCode, feedback, appJson } from "./i18n";
 import { computed, ref, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { CirclePlus, Layers, Activity, BookOpen } from "lucide-vue-next";
@@ -74,7 +75,7 @@ async function action(op: string, f: D) {
     if (op === "edit") return router.push("/guild/" + g + "/flows/" + f.id);
     const path = base + "flows/" + f.id;
     if (op === "delete") {
-      if (!confirm("Удалить сценарий «" + f.name + "»?")) return;
+      if (!confirm(tr("Удалить сценарий") + " «" + f.name + "»?")) return;
       await api(path, "DELETE");
     } else if (op === "duplicate") await api(path + "/duplicate", "POST");
     else if (op === "export")
@@ -91,7 +92,7 @@ async function imp(e: Event) {
   if (!f) return;
   await safe(async () => {
     if (f.size > 150000) throw Error("Файл слишком большой");
-    const v = JSON.parse(await f.text());
+    const v = appJson(await f.text());
     await create({ ...v, enabled: false });
   });
   if (file.value) file.value.value = "";
@@ -112,36 +113,39 @@ function options(k: string) {
 </script>
 <template>
   <div class="heading">
-    <p class="kicker">ПАНЕЛЬ СЕРВЕРА</p>
-    <h1>{{ labels[sec] }}</h1>
+    <p class="kicker">{{ tr("ПАНЕЛЬ СЕРВЕРА") }}</p>
+    <h1>{{ tr(labels[sec]) }}</h1>
   </div>
   <template v-if="sec === 'overview'"
     ><div class="grid">
       <div class="card">
-        <small>Бот</small>
-        <h2>{{ app.config.online ? "Online" : "Offline" }}</h2>
-        <span class="muted">{{ app.config.ping ?? "—" }} ms</span>
+        <small>{{ tr("Бот") }}</small>
+        <h2>{{ tr(app.config.online ? "В сети" : "Не в сети") }}</h2>
+        <span class="muted">{{ app.config.ping ?? "—" }} {{ tr("мс") }}</span>
       </div>
       <div class="card">
-        <small>Активных сценариев</small>
+        <small>{{ tr("Активных сценариев") }}</small>
         <h2>{{ app.config.activeFlows ?? 0 }}</h2>
       </div>
       <div class="card">
-        <small>Выполнений за 24 часа</small>
+        <small>{{ tr("Выполнений за 24 часа") }}</small>
         <h2>{{ app.config.executions24h ?? 0 }}</h2>
       </div>
     </div>
     <section class="card row sheet">
       <div>
-        <p class="kicker">С ЧЕГО НАЧАТЬ</p>
-        <h2>Соберите первую команду</h2>
+        <p class="kicker">{{ tr("С ЧЕГО НАЧАТЬ") }}</p>
+        <h2>{{ tr("Соберите первую команду") }}</h2>
         <p>
-          Попробуйте блоки и проверьте ответ в тренажёре без отправки сообщений
-          в Discord.
+          {{
+            tr(
+              "Попробуйте блоки и проверьте ответ в тренажёре без отправки сообщений в Discord.",
+            )
+          }}
         </p>
       </div>
       <router-link class="btn" :to="'/guild/' + g + '/learn'"
-        ><BookOpen :size="17" /> Начать обучение</router-link
+        ><BookOpen :size="17" /> {{ tr("Начать обучение") }}</router-link
       >
     </section>
     <form
@@ -155,37 +159,51 @@ function options(k: string) {
         })
       "
     >
-      <h2>Настройки сервера</h2>
+      <h2>{{ tr("Настройки сервера") }}</h2>
+      <p class="muted">
+        {{
+          tr(
+            "Новые шаблоны и системные ответы используют этот язык. Существующие тексты не изменятся.",
+          )
+        }}
+      </p>
       <label
-        >Язык<select v-model="settings.language">
-          <option value="ru">Русский</option>
+        >{{ tr("Язык ответов бота")
+        }}<select v-model="settings.language">
+          <option value="ru">{{ tr("Русский") }}</option>
           <option value="en">English</option>
         </select></label
       ><label
-        >Канал логов<select v-model="settings.logChannelId">
-          <option value="">Не выбран</option>
+        >{{ tr("Канал логов")
+        }}<select v-model="settings.logChannelId">
+          <option value="">{{ tr("Не выбран") }}</option>
           <option v-for="c in app.config.channels" :value="c.id">
             {{ c.name }}
           </option>
         </select></label
       ><label
-        >Роли редакторов<select multiple v-model="settings.editorRoleIds">
+        >{{ tr("Роли редакторов")
+        }}<select multiple v-model="settings.editorRoleIds">
           <option v-for="v in app.config.roles" :value="v.id">
             {{ v.name }}
           </option>
         </select></label
       ><button class="primary" :disabled="app.config.role === 'editor' || busy">
-        Сохранить настройки
+        {{ tr("Сохранить настройки") }}
       </button>
     </form></template
   >
   <template v-if="sec === 'flows'"
     ><div class="actions">
       <button class="primary" @click="safe(() => create(blank()))">
-        <CirclePlus :size="16" /> Создать сценарий</button
-      ><button @click="file?.click()">Импорт JSON</button
-      ><select v-model="filter" style="width: auto" aria-label="Категория">
-        <option value="">Все типы</option>
+        <CirclePlus :size="16" /> {{ tr("Создать сценарий") }}</button
+      ><button @click="file?.click()">{{ tr("Импорт JSON") }}</button
+      ><select
+        v-model="filter"
+        style="width: auto"
+        :aria-label="tr('Категория')"
+      >
+        <option value="">{{ tr("Все типы") }}</option>
         <option
           v-for="[v, s] in [
             ['command', 'Команды'],
@@ -195,7 +213,7 @@ function options(k: string) {
           ]"
           :value="v"
         >
-          {{ s }}
+          {{ tr(displayCode(s)) }}
         </option>
       </select>
     </div>
@@ -203,43 +221,49 @@ function options(k: string) {
       <article v-for="f in filtered" :key="f.id" class="card row">
         <div>
           <span class="badge"
-            >{{ f.category }} · запусков {{ f.executionCount }}</span
+            >{{ displayCode(f.category) }} {{ tr("· запусков") }}
+            {{ f.executionCount }}</span
           >
           <h2>{{ f.name }}</h2>
           <small>{{ f.description }}</small>
         </div>
         <div class="actions">
           <button @click="action('toggle', f)">
-            {{ f.enabled ? "Включён" : "Выключен" }}</button><button
+            {{ tr(f.enabled ? "Включён" : "Выключен") }}</button><button
             @click="action('edit', f)"
           >
-            Редактировать</button
-          ><button @click="action('duplicate', f)">Дублировать</button
-          ><button @click="action('export', f)">Экспорт</button
-          ><button class="danger" @click="action('delete', f)">Удалить</button>
+            {{ tr("Редактировать") }}</button
+          ><button @click="action('duplicate', f)">
+            {{ tr("Дублировать") }}</button
+          ><button @click="action('export', f)">{{ tr("Экспорт") }}</button
+          ><button class="danger" @click="action('delete', f)">
+            {{ tr("Удалить") }}
+          </button>
         </div>
       </article>
     </div>
     <p v-if="!filtered.length" class="empty">
-      Сценариев ещё нет. Создайте первый или выберите готовый шаблон.
+      {{
+        tr("Сценариев ещё нет. Создайте первый или выберите готовый шаблон.")
+      }}
     </p></template
   >
   <template v-if="sec === 'templates'"
-    ><button @click="file?.click()">Импорт из JSON</button>
+    ><button @click="file?.click()">{{ tr("Импорт из JSON") }}</button>
     <div class="grid">
       <article v-for="t in rows" class="card">
         <Layers class="accent" />
         <p class="badge" v-if="app.me?.presets?.includes(t.id)">
-          Выбран при установке
+          {{ tr("Выбран при установке") }}
         </p>
-        <h2>{{ t.name }}</h2>
+        <h2>{{ tr(t.name) }}</h2>
         <button
           @click="
             picked = t;
             map = {};
           "
         >
-          Настроить шаблон
+          {{ tr("Настроить шаблон") }}
         </button>
       </article>
     </div>
@@ -254,14 +278,14 @@ function options(k: string) {
         })
       "
     >
-      <h2>{{ picked.name }}</h2>
+      <h2>{{ tr(picked.name) }}</h2>
       <label v-for="k in picked.fields"
-        >{{ mapLabel[k]
+        >{{ tr(mapLabel[k])
         }}<select required v-model="map[k]">
-          <option disabled value="">Выберите…</option>
+          <option disabled value="">{{ tr("Выберите…") }}</option>
           <option v-for="v in options(k)" :value="v.id">{{ v.name }}</option>
         </select></label
-      ><button class="primary">Установить сценарии</button>
+      ><button class="primary">{{ tr("Установить сценарии") }}</button>
     </form></template
   >
   <input
@@ -282,17 +306,17 @@ function options(k: string) {
     >
       <input
         v-model="q"
-        placeholder="Поиск по ключу"
-        aria-label="Поиск по ключу"
-      /><button>Найти</button>
+        :placeholder="tr('Поиск по ключу')"
+        :aria-label="tr('Поиск по ключу')"
+      /><button>{{ tr("Найти") }}</button>
     </form>
     <div class="tablewrap">
       <table>
         <thead>
           <tr>
-            <th>Ключ</th>
-            <th>Область</th>
-            <th>Значение</th>
+            <th>{{ tr("Ключ") }}</th>
+            <th>{{ tr("Область") }}</th>
+            <th>{{ tr("Значение") }}</th>
           </tr>
         </thead>
         <tbody>
@@ -311,7 +335,7 @@ function options(k: string) {
                 {{ v.key }}
               </button>
             </td>
-            <td>{{ v.scope }}</td>
+            <td>{{ displayCode(v.scope) }}</td>
             <td>
               <code>{{ JSON.stringify(v.value) }}</code>
             </td>
@@ -326,56 +350,63 @@ function options(k: string) {
           await api(base + 'variables', 'PUT', {
             ...varform,
             targetId: varform.scope === 'guild' ? g : varform.targetId,
-            value: JSON.parse(varform.value),
+            value: appJson(varform.value),
           });
           app.notice = 'Переменная сохранена';
           await load();
         })
       "
     >
-      <h2>Редактор переменной</h2>
-      <label>Ключ<input required v-model="varform.key" /></label
+      <h2>{{ tr("Редактор переменной") }}</h2>
+      <label>{{ tr("Ключ") }}<input required v-model="varform.key" /></label
       ><label
-        >Область<select v-model="varform.scope">
-          <option value="guild">Сервер</option>
-          <option value="user">Участник</option>
+        >{{ tr("Область")
+        }}<select v-model="varform.scope">
+          <option value="guild">{{ tr("Сервер") }}</option>
+          <option value="user">{{ tr("Участник") }}</option>
         </select></label
       ><label v-if="varform.scope === 'user'"
         >Discord User ID<input required v-model="varform.targetId" /></label
       ><label
-        >Значение JSON<textarea
-          class="mono"
-          v-model="varform.value"
-        ></textarea></label
-      ><button class="primary">Сохранить переменную</button>
+        >{{ tr("Значение JSON")
+        }}<textarea class="mono" v-model="varform.value"></textarea></label
+      ><button class="primary">{{ tr("Сохранить переменную") }}</button>
     </form></template
   >
   <template v-if="sec === 'logs'"
     ><label
-      >Статус<select
+      >{{ tr("Статус")
+      }}<select
         v-model="filter"
         @change="
           p = 1;
           safe(load);
         "
       >
-        <option value="">Все</option>
-        <option v-for="s in ['success', 'error', 'skipped']">{{ s }}</option>
+        <option value="">{{ tr("Все") }}</option>
+        <option :value="s" v-for="s in ['success', 'error', 'skipped']">
+          {{ tr(displayCode(s)) }}
+        </option>
       </select></label
     >
     <details v-for="v in rows" :key="v.id">
       <summary>
-        {{ v.flowName }} · {{ v.status }} · {{ v.durationMs }} ms ·
-        {{ new Date(v.createdAt).toLocaleString() }}
+        {{ v.flowName }} · {{ displayCode(v.status) }} · {{ v.durationMs }}
+        {{ tr("мс") }} ·
+        {{ new Date(v.createdAt).toLocaleString(language) }}
       </summary>
-      <p>{{ v.errorMessage }}</p>
+      <p>{{ feedback(v.errorMessage) }}</p>
       <pre>{{ JSON.stringify(v.trace, null, 2) }}</pre>
     </details>
     <p v-if="!rows.length" class="empty">
-      Здесь появятся реальные выполнения бота. Тестовые запуски не записываются.
+      {{
+        tr(
+          "Здесь появятся реальные выполнения бота. Тестовые запуски не записываются.",
+        )
+      }}
     </p>
     <details v-if="app.me?.owner">
-      <summary>Системный журнал</summary>
+      <summary>{{ tr("Системный журнал") }}</summary>
       <button
         @click="
           safe(async () => {
@@ -383,7 +414,7 @@ function options(k: string) {
           })
         "
       >
-        Прочитать последние записи
+        {{ tr("Прочитать последние записи") }}
       </button>
       <pre>{{ sys }}</pre>
     </details></template
@@ -396,8 +427,7 @@ function options(k: string) {
         safe(load);
       "
     >
-      Назад</button
-    ><span>Страница {{ p }}</span
+      {{ tr("Назад") }}</button><span>{{ tr("Страница") }} {{ p }}</span
     ><button
       :disabled="rows.length < 50 || busy"
       @click="
@@ -405,7 +435,7 @@ function options(k: string) {
         safe(load);
       "
     >
-      Дальше
+      {{ tr("Дальше") }}
     </button>
   </div>
 </template>

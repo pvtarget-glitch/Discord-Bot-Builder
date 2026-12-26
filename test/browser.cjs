@@ -35,17 +35,34 @@ const { chromium } = require("playwright"),
       return route.continue();
     });
     await p.goto(origin);
-    await p.getByLabel("Код установки").fill(code);
-    await p.getByRole("button", { name: "Продолжить" }).click();
+    const switchLanguage = async (target) => {
+      await p
+        .locator("select[aria-label]")
+        .filter({ has: p.locator('option[lang="en"]') })
+        .selectOption(target);
+      a.equal(await p.locator("html").getAttribute("lang"), target);
+    };
+    await switchLanguage("en");
+    await p.reload();
+    await p.getByRole("heading", { name: "Connect your bot" }).waitFor();
+    await p.getByLabel("Setup code").fill("invalid");
+    await p.getByRole("button", { name: "Continue" }).click();
+    await p.getByRole("alert").waitFor();
+    a.match(await p.getByRole("alert").innerText(), /Access denied/);
+    await switchLanguage("ru");
+    a.match(await p.getByRole("alert").innerText(), /Нет доступа/);
+    await switchLanguage("en");
+    await p.getByLabel("Setup code").fill(code);
+    await p.getByRole("button", { name: "Continue" }).click();
     await p.getByLabel("Bot Token").fill("local-only-bot");
-    await p.getByRole("button", { name: "Проверить токен" }).click();
+    await p.getByRole("button", { name: "Verify token" }).click();
     await p.getByLabel("Client Secret").fill("fixture-client");
-    await p.getByLabel("Discord User ID владельца").fill(fx.owner);
-    await p.getByRole("button", { name: "Продолжить" }).click();
-    await p.getByText("Система тикетов", { exact: true }).click();
-    await p.getByRole("button", { name: "Продолжить" }).click();
-    await p.getByRole("button", { name: "Запустить бота" }).click();
-    await p.getByRole("link", { name: "Войти через Discord" }).waitFor();
+    await p.getByLabel("Owner's Discord user ID").fill(fx.owner);
+    await p.getByRole("button", { name: "Continue" }).click();
+    await p.getByText("Ticket system", { exact: true }).click();
+    await p.getByRole("button", { name: "Continue" }).click();
+    await p.getByRole("button", { name: "Launch bot" }).click();
+    await p.getByRole("link", { name: "Sign in with Discord" }).waitFor();
     await p.route(origin + "/api/auth/login", async (route) => {
       const response = await route.fetch({ maxRedirects: 0 });
       const location = new URL(response.headers().location);
@@ -65,7 +82,7 @@ const { chromium } = require("playwright"),
         body: "",
       });
     });
-    await p.getByRole("link", { name: "Войти через Discord" }).click();
+    await p.getByRole("link", { name: "Sign in with Discord" }).click();
     await p
       .getByRole("link", { name: /Design Lab/ })
       .click()
@@ -78,6 +95,9 @@ const { chromium } = require("playwright"),
         );
         throw e;
       });
+    await p.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+    a.equal(await p.getByLabel("Bot response language").inputValue(), "ru");
+    await switchLanguage("ru");
     // Exercise the first-time path without silently installing or activating anything.
     const writes = [],
       record = (req) => {
@@ -148,11 +168,9 @@ const { chromium } = require("playwright"),
     ]) {
       await p.getByRole("button", { name: "Подставить " + value }).click();
       await p.getByRole("button", { name: "Тестовый запуск" }).click();
-      const trace = p
-        .locator("section")
-        .filter({
-          has: p.getByRole("heading", { name: "Трассировка · success" }),
-        });
+      const trace = p.locator("section").filter({
+        has: p.getByRole("heading", { name: /Трассировка.*success/ }),
+      });
       await trace.getByText(result, { exact: true }).waitFor();
       await trace.getByText(new RegExp("CONDITION.*" + branch)).waitFor();
       a.equal(await trace.locator("code").count(), 3);
@@ -244,6 +262,88 @@ const { chromium } = require("playwright"),
         "overflow " + section,
       );
     }
+    // Navigate all guild areas using the real menu. UI locale changes never PATCH guild settings.
+    const en = require("../frontend/src/locales/en.json");
+    const mutations = [];
+    const monitor = (req) => {
+      if (req.method() !== "GET") mutations.push(new URL(req.url()).pathname);
+    };
+    p.on("request", monitor);
+    for (const lang of ["en", "ru"]) {
+      await switchLanguage(lang);
+      const t = (ru) => (lang === "en" ? en[ru] : ru);
+      for (const width of [1440, 375])
+        for (const theme of ["light", "dark"]) {
+          await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+          await p.getByLabel(t("Тема"), { exact: true }).selectOption(theme);
+          for (const [menu, title] of [
+            ["Обзор", "Обзор"],
+            ["Сценарии", "Сценарии"],
+            ["Шаблоны", "Галерея шаблонов"],
+            ["Переменные", "Переменные"],
+            ["Журнал", "Журнал выполнения"],
+            ["Обучение", "Обучение"],
+          ]) {
+            await p.getByRole("link", { name: t(menu), exact: true }).click();
+            await p
+              .getByRole("heading", { name: t(title), level: 1, exact: true })
+              .waitFor();
+            a.ok(
+              await p.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth,
+              ),
+              "overflow " + lang + width + menu,
+            );
+            if (menu === "Обзор")
+              a.equal(
+                await p.getByLabel(t("Язык ответов бота")).inputValue(),
+                "ru",
+              );
+          }
+          for (const [label, title] of [
+            ["Первая команда", "Поздоровайтесь по имени"],
+            ["Условие и две ветки", "Спросите, кто придёт"],
+            ["Готовый шаблон", "Откройте первый тикет"],
+          ]) {
+            await p
+              .getByRole("navigation", { name: t("Уроки конструктора") })
+              .getByRole("link", { name: new RegExp(t(label)) })
+              .click();
+            await p.getByRole("heading", { name: t(title) }).waitFor();
+          }
+        }
+    }
+    a.deepEqual(mutations, []);
+    p.off("request", monitor);
+    await switchLanguage("en");
+    await p.reload();
+    await p.getByRole("heading", { name: "Open your first ticket" }).waitFor();
+    await p
+      .getByRole("navigation", { name: en["Уроки конструктора"] })
+      .getByRole("link", { name: /Conditions and branches/ })
+      .click();
+    await p.getByRole("link", { name: en["Открыть тренажёр"] }).click();
+    await p.getByRole("button", { name: en["Тестовый запуск"] }).click();
+    await p.getByText("See you there, Sample!", { exact: true }).waitFor();
+    await p.getByRole("link", { name: en["← Вернуться к уроку"] }).click();
+    await p
+      .getByRole("navigation", { name: en["Уроки конструктора"] })
+      .getByRole("link", { name: /First command/ })
+      .click();
+    await p.getByRole("link", { name: en["Открыть тренажёр"] }).click();
+    const custom = "Meet Мир 👋 {{user.username}}";
+    await p.getByLabel("Message text", { exact: true }).fill(custom);
+    await switchLanguage("ru");
+    a.equal(
+      await p.getByLabel("Текст сообщения", { exact: true }).inputValue(),
+      custom,
+    );
+    await switchLanguage("en");
+    await p.getByRole("button", { name: en["Тестовый запуск"] }).click();
+    await p.getByText("Meet Мир 👋 Sample", { exact: true }).waitFor();
+    console.log(
+      "PASS locales: pre-login persisted, setup in English, localized failure in both languages; 6 areas and 3 lessons × 2 locales × 2 widths × 2 themes; English practice; unchanged user data and guild language",
+    );
     a.deepEqual(errors, []);
     console.log(
       "PASS browser: setup, OAuth fixture, create/edit/save/reload/dry-run, five workspace screens, 2 widths × 2 themes; zero pageerror",

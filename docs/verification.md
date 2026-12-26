@@ -1,6 +1,8 @@
 # Verification
 
-## v1.1.0: learning studio
+## v1.1.0: learning studio and RU/EN dashboard
+
+Chromium changes language before sign-in, reloads, handles a rejected setup code in both languages and completes the English wizard. After OAuth it visits all six guild areas and three lessons in each language, viewport and theme; edits and checks previews without rewriting mixed-language text. A separate API test changes the guild language, installs an English ticket template and switches back, checking stored text is unchanged. The locale coverage test verifies static UI copy, placeholders and preset action/permission parity.
 
 The browser acceptance test starts from the guild overview, opens **Начать обучение**, visits all three lessons at 1440×900 and 375×812 in both themes, persists a self-reported completion through reload, and follows the ticket lesson to the real gallery. These navigation steps do not install a template.
 

@@ -164,6 +164,19 @@ test(
         (await call(path + "flows/" + f.id + "/export"))[1].triggerType,
         "SLASH_COMMAND",
       );
+      const setGuildLanguage = async (language) => {
+        a.equal(
+          (
+            await call("guild/" + fx.guild, "PATCH", {
+              language,
+              editorRoleIds: [],
+              logChannelId: "",
+            })
+          )[0].status,
+          200,
+        );
+      };
+      await setGuildLanguage("en");
       a.equal(
         (
           await call(path + "templates/tickets", "POST", {
@@ -172,6 +185,19 @@ test(
           })
         )[1].count,
         3,
+      );
+      const panel = await repo("flow").findOneByOrFail({
+        guildId: fx.guild,
+        name: "Ticket panel",
+      });
+      const text = (x) =>
+        x.flowGraph.nodes.find((n) => n.type === "SEND_MESSAGE").data.text;
+      a.equal(text(panel), "Open a private ticket");
+      await setGuildLanguage("ru");
+      a.equal(
+        text((await call(path + "flows/" + panel.id))[1]),
+        "Open a private ticket",
+        "Existing content stays in its original language",
       );
       a.equal((await call(path + "logs?status=success"))[1].length, 10);
       a.equal((await call(path + "variables?q=count"))[1][0].value, 10);

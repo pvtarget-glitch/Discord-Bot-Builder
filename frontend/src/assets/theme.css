@@ -505,3 +505,27 @@ td {
     max-width: 100%;
   }
 }
+
+@media (max-width: 520px) {
+  .top {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .top-tools {
+    margin-inline-start: auto;
+  }
+  .top-tools select {
+    width: auto;
+    max-width: 110px;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
