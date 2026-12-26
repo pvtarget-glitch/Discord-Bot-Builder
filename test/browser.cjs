@@ -115,6 +115,58 @@ const { chromium } = require("playwright"),
     const before = await list("flows");
     await p.getByRole("link", { name: "Начать обучение" }).click();
     await p.getByRole("heading", { name: "Обучение", exact: true }).waitFor();
+    // Check layout using real Chromium rectangles rather than just CSS declarations.
+    const auditSyllabus = async (completed) => {
+      const result = await p.locator(".syllabus").evaluate(nav => {
+        const rect = el => {
+          const r = el.getBoundingClientRect();
+          return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+        };
+        return {
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+          active: nav.querySelectorAll('a[aria-current="step"]').length,
+          rows: [...nav.querySelectorAll("a")].map(row => {
+            const number = row.querySelector(".step-no"),
+              copy = row.querySelector(".step-copy"),
+              status = row.querySelector(".step-status"),
+              icon = status.querySelector("svg"),
+              range = document.createRange();
+            range.selectNodeContents(number);
+            const nr=rect(number), cr=rect(copy), sr=rect(status), rr=rect(row),
+              ns=getComputedStyle(number), cs=getComputedStyle(copy), rs=getComputedStyle(row);
+            return {
+              number:number.textContent.trim(), checked:!!icon, numberRect:nr,
+              copyRect:cr,statusRect:sr, iconRect:icon?rect(icon):null,
+              rowRect:rr, lines:range.getClientRects().length,
+              numberWrap:ns.whiteSpace, shrink:ns.flexShrink,
+              copyAlign:cs.textAlign, copyGrow:cs.flexGrow,
+              copyMin:cs.minWidth, copyOverflow:copy.scrollWidth > copy.clientWidth + 1,
+              rightInset:Number.parseFloat(rs.paddingRight)+Number.parseFloat(rs.borderRightWidth)
+            };
+          })
+        };
+      });
+      const approx = (x,y) => Math.abs(x-y) <= 1;
+      a.equal(result.overflow,false,"syllabus caused horizontal page overflow");
+      a.equal(result.active,1,"exactly one active lesson");
+      a.deepEqual(result.rows.map(row=>row.number),["01","02","03","04","05"]);
+      a.equal(result.rows.filter(row=>row.checked).length,completed);
+      for(const row of result.rows){
+        const {numberRect:n,copyRect:c,statusRect:s,rowRect:r,iconRect:i}=row;
+        a.ok(approx(n.width,32)&&approx(n.height,32),"fixed square badge: "+JSON.stringify(row));
+        a.equal(row.lines,1,"lesson number split into multiple lines");
+        a.equal(row.numberWrap,"nowrap");
+        a.equal(row.shrink,"0");
+        a.equal(row.copyAlign,"left");
+        a.equal(row.copyGrow,"1");
+        a.equal(row.copyMin,"0px");
+        a.equal(row.copyOverflow,false,"lesson copy overflow");
+        a.ok(n.right<=c.left+1&&c.right<=s.left+1,"lesson cells overlap");
+        a.ok(approx(s.width,17)&&approx(r.right-s.right,row.rightInset),"trailing icon column misplaced: "+JSON.stringify(row));
+        a.ok(approx(n.top+n.height/2,r.top+r.height/2)&&approx(s.top+s.height/2,r.top+r.height/2),"misaligned badge/status");
+        if(i) a.ok(approx(i.right,s.right)&&approx(i.width,17),"completion glyph moved from its reserved column");
+      }
+    };
     for (const width of [1440, 375])
       for (const theme of ["light", "dark"]) {
         await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
@@ -138,6 +190,7 @@ const { chromium } = require("playwright"),
             ),
             "lesson overflow " + width + " " + label,
           );
+          await auditSyllabus(0);
         }
       }
     await p.getByRole("link", { name: "Перейти в шаблоны" }).click();
@@ -152,6 +205,7 @@ const { chromium } = require("playwright"),
       a.match(await p.locator(".lesson .kicker").innerText(), new RegExp(String(index+1).padStart(2,"0")+" / 05"));
       const incomplete=p.getByRole("button",{name:"Отметить как пройденный"});
       if(await incomplete.count()) await incomplete.click();
+      await auditSyllabus(index+1);
       const next=p.getByRole("link",{name:"Следующий урок →"});
       if(index===4) a.equal(await next.count(),0);
       else {
@@ -161,6 +215,17 @@ const { chromium } = require("playwright"),
     }
     await p.getByRole("link",{name:"Обучение",exact:true}).click();
     console.log("PASS complete academy path 01/05 → 05/05");
+    for (const locale of ["en","ru"]) {
+      await switchLanguage(locale);
+      for (const width of [320,1440,375]) {
+        await p.setViewportSize({width,height:width>=1000?900:812});
+        for (const theme of ["light","dark"]) {
+          await p.getByLabel(locale==="en"?"Theme":"Тема",{exact:true}).selectOption(theme);
+          await auditSyllabus(5);
+        }
+      }
+    }
+    console.log("PASS syllabus geometry: 32px single-line badges, left-aligned text, fixed right-edge checks; 320/375/1440, RU/EN, both themes, completed and incomplete states");
     const practiceMedia = [];
     const mediaMonitor = (req) => {
       if (/\/images(?:\?|\/|$)/.test(req.url())) practiceMedia.push(req.url());

@@ -79,14 +79,18 @@ function toggle() {
           :class="{ current: active.key === l.key }"
           :aria-current="active.key === l.key ? 'step' : undefined"
         >
-          <span class="step-no">{{ l.number }}</span><span
-            ><b>{{ tr(l.label) }}</b
-            ><small>{{ tr(l.time) }}</small></span
-          ><Check
-            v-if="done.includes(l.key)"
-            :size="17"
-            :aria-label="tr('Пройдено')"
-          />
+          <span class="step-no">{{ l.number }}</span>
+          <span class="step-copy">
+            <b>{{ tr(l.label) }}</b>
+            <small>{{ tr(l.time) }}</small>
+          </span>
+          <span class="step-status">
+            <Check
+              v-if="done.includes(l.key)"
+              :size="17"
+              :aria-label="tr('Пройдено')"
+            />
+          </span>
         </router-link>
       </nav>
       <article class="card lesson" :key="active.key">
@@ -291,6 +295,7 @@ function toggle() {
   align-items: center;
   gap: 9px;
   min-height: 44px;
+  min-width: 0;
 }
 .syllabus a:hover,
 .syllabus .current {
@@ -300,13 +305,43 @@ function toggle() {
 .syllabus .current {
   box-shadow: inset 3px 0 var(--active);
 }
-.syllabus small {
+.syllabus .step-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.syllabus .step-copy b,
+.syllabus .step-copy small {
   display: block;
 }
-.step-no {
+.syllabus .step-no {
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-variant-numeric: tabular-nums;
   background: var(--hover);
-  padding: 3px 7px;
   border-radius: 6px;
+}
+.syllabus .step-status {
+  /* Reserve the same trailing column before and after completion. */
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.syllabus .step-status svg {
+  flex-shrink: 0;
 }
 .lesson {
   padding: clamp(16px, 3vw, 30px);

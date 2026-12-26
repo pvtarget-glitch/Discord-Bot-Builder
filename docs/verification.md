@@ -41,3 +41,7 @@ No production credentials, public OAuth callback, real guild, public VPS, cloud 
 ## v1.2.1: file round-trip and navigation
 
 The Chromium regression uses the actual editor download and the workspace file picker. It compares all graph nodes, node data, entry points and edge handles on new disabled records, and exercises slash, button, select, default, condition and callable paths using the safe dry run. It also checks the server picker in both languages and themes at both viewport sizes, plus staying, discarding and exporting a saved edit. No live Discord account or server is used.
+
+## v1.2.3: academy syllabus alignment
+
+The syllabus reserves a 32 × 32 px non-shrinking, non-wrapping lesson number, a flexible left-aligned title/duration cell, and a 17 px trailing completion cell even before completion. Chromium examines actual element and text-range rectangles for all five lessons: active/inactive, empty, mixed and completed progress, both languages and themes, desktop 1440 px and mobile 375/320 px. It checks one-line numbers, no overlapping cells, fixed trailing edge, centered badges/checkmarks and no horizontal page overflow.
