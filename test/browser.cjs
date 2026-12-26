@@ -122,6 +122,8 @@ const { chromium } = require("playwright"),
         for (const [label, title] of [
           ["Первая команда", "Поздоровайтесь по имени"],
           ["Условие и две ветки", "Спросите, кто придёт"],
+          ["Меню и кнопки с ветками", "Соберите интерактивное меню"],
+          ["Триггеры и вызовы сценариев", "Переиспользуйте общую логику"],
           ["Готовый шаблон", "Откройте первый тикет"],
         ]) {
           await p
@@ -202,20 +204,29 @@ const { chromium } = require("playwright"),
     p.off("request", record);
     await p.setViewportSize({ width: 1440, height: 900 });
     console.log(
-      "PASS academy: 3 lessons × 2 widths × 2 themes; 3 real dry-runs incl. true/false; preview did not write flows/logs, explicit save created 1 disabled draft",
+      "PASS academy: 5 lessons × 2 widths × 2 themes; 3 real dry-runs incl. true/false; preview did not write flows/logs, explicit save created 1 disabled draft",
     );
     await p.getByRole("link", { name: "Сценарии", exact: true }).click();
     await p.getByRole("button", { name: "Создать сценарий" }).click();
     await p
       .getByLabel("Текст сообщения", { exact: true })
-      .fill("Привет {{user.username}} ✨");
+      .fill("Привет {{user.username}} ✨")
+      .catch(async (e) => {
+        console.error(
+          "Create flow screen:",
+          p.url(),
+          (await p.locator("body").innerText()).slice(0, 2000),
+          errors,
+        );
+        throw e;
+      });
     await p.getByRole("button", { name: "Настроить Embed" }).click();
     await p.getByLabel("Заголовок Embed").fill("Карточка");
     await p.getByRole("button", { name: "Добавить кнопку" }).click();
     await p.getByRole("button", { name: "Пауза", exact: true }).click();
     await p.getByRole("button", { name: "Выровнять граф" }).click();
     const source = p.locator(
-      '.vue-flow__node[data-id="hello"] .vue-flow__handle.source',
+      '.vue-flow__node[data-id="hello"] .vue-flow__handle.source[data-handleid="next"]',
     );
     const target = p
       .locator(".vue-flow__node")
@@ -314,6 +325,8 @@ const { chromium } = require("playwright"),
           for (const [label, title] of [
             ["Первая команда", "Поздоровайтесь по имени"],
             ["Условие и две ветки", "Спросите, кто придёт"],
+            ["Меню и кнопки с ветками", "Соберите интерактивное меню"],
+            ["Триггеры и вызовы сценариев", "Переиспользуйте общую логику"],
             ["Готовый шаблон", "Откройте первый тикет"],
           ]) {
             await p
@@ -353,7 +366,7 @@ const { chromium } = require("playwright"),
     await p.getByRole("button", { name: en["Тестовый запуск"] }).click();
     await p.getByText("Meet Мир 👋 Sample", { exact: true }).waitFor();
     console.log(
-      "PASS locales: pre-login persisted, setup in English, localized failure in both languages; 6 areas and 3 lessons × 2 locales × 2 widths × 2 themes; English practice; unchanged user data and guild language",
+      "PASS locales: pre-login persisted, setup in English, localized failure in both languages; 6 areas and 5 lessons × 2 locales × 2 widths × 2 themes; English practice; unchanged user data and guild language",
     );
     // Actual catalog upload + selection in the production editor, in both languages and sizes.
     const mediaFixture = await require("sharp")({
@@ -362,13 +375,11 @@ const { chromium } = require("playwright"),
       .png()
       .toBuffer();
     const mediaUpload = async (gallery, expected) => {
-      await gallery
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "fixture.png",
-          mimeType: "image/png",
-          buffer: mediaFixture,
-        });
+      await gallery.locator("input[type=file]").setInputFiles({
+        name: "fixture.png",
+        mimeType: "image/png",
+        buffer: mediaFixture,
+      });
       await p.waitForFunction(
         (n) => document.querySelectorAll(".media-tile").length === n,
         expected,
@@ -548,6 +559,229 @@ const { chromium } = require("playwright"),
       .waitFor();
     console.log(
       "PASS media UI: real upload / copy / reuse / mark used / select / delete and clear / cancel used confirmation / EDIT_MESSAGE / cleanup; RU+EN × widths × themes; practice no image requests",
+    );
+    // Advanced practice: verify both event paths and that the browser uses the actual editor.
+    const actionRequests = [];
+    const watchAdvanced = (req) => {
+      if (req.url().startsWith(origin + "/api/") && req.method() !== "GET")
+        actionRequests.push(new URL(req.url()).pathname);
+    };
+    p.on("request", watchAdvanced);
+    const lesson = async (label) => {
+      await p.getByRole("link", { name: en["Обучение"], exact: true }).click();
+      await p
+        .getByRole("navigation", { name: en["Уроки конструктора"] })
+        .getByRole("link", { name: new RegExp(label) })
+        .click();
+      await p.getByRole("link", { name: en["Открыть тренажёр"] }).click();
+    };
+    const assertion = async (title, text) => {
+      await p
+        .getByRole("button", { name: "Test: " + title, exact: true })
+        .click();
+      await p.getByText(text, { exact: true }).waitFor();
+    };
+    const startFlows = await list("flows");
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await lesson("Menus and button branches");
+    await p.locator(".vue-flow__node[data-id=menu]").waitFor();
+    a.equal(
+      await p
+        .locator(".vue-flow__node[data-id=menu] .vue-flow__handle.source")
+        .count(),
+      7,
+    );
+    for (const [title, text] of [
+      ["/menu", "Choose an action:"],
+      ["Choice: Info", "Bot information"],
+      ["Choice: Ping", "Pong!"],
+      ["Choice: First", "First option selected"],
+      ["Choice: Second", "Second option selected"],
+      ["Choice: Third", "Third option selected"],
+    ])
+      await assertion(title, text);
+    await p.getByRole("button", { name: "Add option", exact: true }).click();
+    await p
+      .getByLabel("Option label", { exact: true })
+      .last()
+      .fill("Fourth option");
+    await p
+      .getByRole("button", { name: "Fit graph to view", exact: true })
+      .click();
+    await p
+      .getByRole("button", { name: en["Выровнять граф"], exact: true })
+      .click();
+    const source4 = p.locator(
+        '.vue-flow__node[data-id="menu"] .vue-flow__handle.source[data-handleid^="opt:o-"]',
+      ),
+      target4 = p.locator(
+        '.vue-flow__node[data-id="two"] .vue-flow__handle.target',
+      );
+    await p
+      .locator(".canvas")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await p.waitForTimeout(600); // allow fitView and node-internals geometry to settle
+    await source4.waitFor();
+    await target4.waitFor();
+    const from4 = await source4.boundingBox(),
+      to4 = await target4.boundingBox();
+    a.ok(from4 && to4);
+    await p.mouse.move(from4.x + from4.width / 2, from4.y + from4.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(to4.x + to4.width / 2, to4.y + to4.height / 2, {
+      steps: 20,
+    });
+    await p.mouse.up();
+    await p
+      .waitForFunction(
+        () => document.querySelectorAll(".vue-flow__edge").length === 7,
+      )
+      .catch(async (e) => {
+        console.error("Choice drag geometry", {
+          from4,
+          to4,
+          edgeCount: await p.locator(".vue-flow__edge").count(),
+          source: await source4.evaluate((el) => el.outerHTML),
+          canvas: await p.locator(".canvas").boundingBox(),
+          hit: await p.evaluate(
+            ({ from4, to4 }) =>
+              [from4, to4].map((b) =>
+                document
+                  .elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+                  ?.outerHTML?.slice(0, 200),
+              ),
+            { from4, to4 },
+          ),
+        });
+        throw e;
+      });
+    await assertion("Choice: Fourth option", "Second option selected");
+    await p.locator('.vue-flow__node[data-id="menu"]').click();
+    await p.getByText("Menu links without dragging", { exact: true }).click();
+    await p
+      .getByLabel("Connect: Fourth option", { exact: true })
+      .selectOption("one");
+    await assertion("Choice: Fourth option", "First option selected");
+
+    for (const lang of ["en", "ru"]) {
+      await switchLanguage(lang);
+      for (const width of [1440, 375])
+        for (const theme of ["light", "dark"]) {
+          await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+          await p
+            .getByLabel(lang === "en" ? "Theme" : "Тема", { exact: true })
+            .selectOption(theme);
+          a.ok(
+            await p.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "advanced menu overflow " + lang + width + theme,
+          );
+          a.equal(
+            await p
+              .locator(".vue-flow__node[data-id=menu] .vue-flow__handle.source")
+              .count(),
+            8,
+          );
+        }
+    }
+    await switchLanguage("en");
+    a.deepEqual(await list("flows"), startFlows);
+    a.ok(actionRequests.every((path) => path.endsWith("/dry-run")));
+    await p.getByRole("button", { name: "Save as draft", exact: true }).click();
+    await p.waitForURL(/\/flows\/[0-9a-f-]+$/);
+    const savedMenu = (await list("flows")).find(
+      (f) => f.name === "Practice: interactive menu",
+    );
+    a.ok(savedMenu && !savedMenu.enabled);
+    const savedMenuDetail = await (
+      await p.request.get(
+        origin + "/api/guild/" + fx.guild + "/flows/" + savedMenu.id,
+      )
+    ).json();
+    a.equal(
+      savedMenuDetail.executionPlan.entrypoints.filter((e) => e.sourceNodeId)
+        .length,
+      6,
+    );
+    actionRequests.length = 0;
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await lesson("Triggers and flow calls");
+    await p.locator('.vue-flow__node[data-id="callFirst"]').waitFor();
+    await assertion("/reuse", "First entry: counter 1");
+    await assertion("/reuse-again", "Second entry: counter 1");
+    const callsBefore = await list("flows");
+    // Edit the secondary trigger and choose a reusable entry from the actual dropdown.
+    await p.locator(".vue-flow__node[data-id=again]").click();
+    await p
+      .locator(".inspector")
+      .getByLabel("Command name", { exact: true })
+      .fill("reuse-again2");
+    await assertion("/reuse-again2", "Second entry: counter 1");
+    await p.locator(".vue-flow__node[data-id=callAgain]").click();
+    a.ok(
+      (
+        await p.locator(".inspector").getByLabel("Target flow").inputValue()
+      ).startsWith("f0000000"),
+    );
+    a.equal(
+      await p
+        .locator(".inspector")
+        .getByLabel("Callable entry", { exact: true })
+        .inputValue(),
+      "countEntry",
+    );
+    for (const lang of ["en", "ru"]) {
+      await switchLanguage(lang);
+      for (const width of [1440, 375])
+        for (const theme of ["light", "dark"]) {
+          await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+          await p
+            .getByLabel(lang === "en" ? "Theme" : "Тема", { exact: true })
+            .selectOption(theme);
+          a.ok(
+            await p.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "advanced call overflow " + lang + width + theme,
+          );
+          a.equal(await p.locator(".vue-flow__node").count(), 6);
+        }
+    }
+    await switchLanguage("en");
+    a.deepEqual(await list("flows"), callsBefore);
+    a.ok(actionRequests.every((path) => path.endsWith("/dry-run")));
+    await p.getByRole("button", { name: "Save as draft", exact: true }).click();
+    await p.waitForURL(/\/flows\/[0-9a-f-]+$/);
+    const both = (await list("flows")).filter((f) =>
+      ["Practice: two entries", "Practice: shared counter"].includes(f.name),
+    );
+    a.equal(both.length, 2);
+    a.ok(both.every((f) => !f.enabled));
+    a.equal(both.find((f) => f.name === "Practice: two entries").entryCount, 2);
+    a.deepEqual(both.find((f) => f.name === "Practice: two entries").calls, [
+      both.find((f) => f.name === "Practice: shared counter").id,
+      both.find((f) => f.name === "Practice: shared counter").id,
+    ]);
+    await p
+      .locator(".palette")
+      .getByRole("button", { name: "Trigger", exact: true })
+      .click();
+    a.equal(
+      await p.locator(".vue-flow__node").filter({ hasText: "TRIGGER" }).count(),
+      3,
+    );
+    await p
+      .locator(".inspector")
+      .getByRole("button", { name: en["Удалить блок"], exact: true })
+      .click();
+    a.equal(
+      await p.locator(".vue-flow__node").filter({ hasText: "TRIGGER" }).count(),
+      2,
+    );
+    p.off("request", watchAdvanced);
+    console.log(
+      "PASS advanced UI: 5 bilingual lessons, real option-port drag, 2 buttons/3 options/default and added option, multi-entry selection/edit, call picker, all previews isolated, bundle saved disabled; both modes of editor at 375/1440, light/dark, RU/EN",
     );
     a.deepEqual(errors, []);
     console.log(

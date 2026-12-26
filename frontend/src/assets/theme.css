@@ -676,3 +676,74 @@ td {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 135px), 1fr));
   }
 }
+
+/* Per-choice handles are positioned relative to their row, not a fixed-height card. */
+.flow-choices {
+  width: 210px;
+}
+.flow-port {
+  min-height: 25px;
+  margin-top: 3px;
+  padding: 4px 7px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 5px;
+  background: var(--hover);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.flow-port span {
+  max-width: 100%;
+  min-width: 0;
+}
+.flow-port .vue-flow__handle {
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  border: 2px solid var(--panel);
+}
+.port-next {
+  background: transparent;
+  color: var(--muted);
+}
+.port-default {
+  border: 1px dashed var(--line);
+  background: transparent;
+}
+.flow-entry {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.trace-choices {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  gap: 6px;
+  margin: 6px 0;
+}
+.trace-choices li {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--hover);
+}
+.simulation-entry .actions {
+  flex-wrap: wrap;
+}
+
+.branch-picker label {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.branch-picker select {
+  min-width: 0;
+  max-width: 100%;
+}

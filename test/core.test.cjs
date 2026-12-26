@@ -63,7 +63,7 @@ test("outbound network policy: only explicitly allowed public HTTPS, no I/O for 
   ])
     await a.rejects(httpNode({ url, method: "GET" }, ["example.org"]));
 });
-test("compiler rejects cycles, unreachable blocks, duplicate branches and 26-step graphs", () => {
+test("compiler rejects cycles, unreachable blocks, duplicate branches and 41-node graphs", () => {
   const g = line([
     ["DELAY", { seconds: 1 }],
     ["DELAY", { seconds: 2 }],
@@ -76,7 +76,7 @@ test("compiler rejects cycles, unreachable blocks, duplicate branches and 26-ste
     a.throws(() => compile({ ...g, edges: [...g.edges, edge] }));
   a.throws(() => compile({ ...g, edges: [] }));
   a.throws(() =>
-    compile(line(Array.from({ length: 25 }, () => ["DELAY", { seconds: 1 }]))),
+    compile(line(Array.from({ length: 40 }, () => ["DELAY", { seconds: 1 }]))),
   );
 });
 test("all mapped presets compile; moderation buttons/commands are role-gated", () => {
@@ -109,4 +109,149 @@ test("schema rejects unknown top-level flow keys and bad slash option types", ()
       flowGraph: line([]),
     }),
   );
+});
+
+test("multi-entry graph: immediate paths and virtual choice branches, default routing, valid limits", () => {
+  const x = require("./advanced-fixture.cjs"),
+    { entrypoints, entryKey } = require("../dist/engine/model");
+  const f = normalizeFlow(x.menu()),
+    entries = entrypoints(f);
+  a.equal(f.executionPlan.start, "start");
+  a.equal(entries.filter((e) => !e.sourceNodeId).length, 2);
+  a.equal(entries.find((e) => e.handle === "opt:three").nodeId, "three");
+  a.equal(entries.find((e) => e.handle === "btn:btn-help").nodeId, "help");
+  a.equal(
+    entryKey(entries.find((e) => e.handle === "opt:two")),
+    "menu:opt:two",
+  );
+  a.equal(f.executionPlan.nodes.menu.next, undefined);
+  a.equal(f.executionPlan.nodes.menu.branches.default, "three");
+  for (const transform of [
+    (f) => f.flowGraph.edges.push(x.e("menu", "two", "opt:unknown")),
+    (f) => f.flowGraph.edges.push(x.e("one", "menu")),
+    (f) =>
+      (f.flowGraph.nodes.find((n) => n.id === "other").data.triggerConfig.name =
+        f.triggerConfig.name),
+    (f) =>
+      f.flowGraph.nodes
+        .find((n) => n.id === "menu")
+        .data.select.options.push({ label: "Again", value: "one" }),
+    (f) =>
+      (f.flowGraph.nodes.find((n) => n.id === "menu").data.select.options =
+        Array.from({ length: 26 }, (_, i) => ({
+          label: "N" + i,
+          value: "v" + i,
+        }))),
+    (f) =>
+      f.flowGraph.nodes.push(
+        ...Array.from({ length: 5 }, (_, i) =>
+          x.trigger("extra" + i, "SLASH_COMMAND", { name: "extra" + i }),
+        ),
+      ),
+  ]) {
+    const v = x.menu();
+    transform(v);
+    a.throws(() => normalizeFlow(v));
+  }
+  const dm = x.menu();
+  dm.flowGraph.nodes.find((n) => n.id === "menu").data.mode = "dm";
+  a.throws(() => normalizeFlow(dm), /server message/);
+  const tooManyEdges = x.menu();
+  tooManyEdges.flowGraph.edges = Array.from({ length: 81 }, () =>
+    x.e("start", "menu"),
+  );
+  a.throws(() => normalizeFlow(tooManyEdges), /Graph exceeds limits/);
+  const spec = x.menu();
+  spec.flowGraph.nodes[0].data = {
+    triggerType: "EVENT_MEMBER_JOIN",
+    triggerConfig: {},
+  };
+  const normalized = normalizeFlow(spec);
+  a.equal(normalized.triggerType, "EVENT_MEMBER_JOIN");
+  a.equal(normalized.category, "event");
+  const old = normalizeFlow(
+    x.flow(
+      "Legacy",
+      [x.trigger("start"), x.message("m", "Legacy")],
+      [x.e("start", "m")],
+    ),
+  );
+  delete old.executionPlan.entrypoints;
+  a.equal(entrypoints(old)[0].triggerType, "SLASH_COMMAND");
+  a.equal(
+    compile(line(Array.from({ length: 39 }, () => ["DELAY", { seconds: 1 }])))
+      .start,
+    "start",
+  );
+});
+
+test("signed Discord choices are bounded, scoped, reject tampering and stale flow graphs", () => {
+  const x = require("./advanced-fixture.cjs"),
+    { wiredMessage, resolveChoice } = require("../dist/discord/components");
+  const guild = "100000000000000002",
+    f = { ...normalizeFlow(x.menu()), id: x.randomUUID(), guildId: guild };
+  const menu = f.executionPlan.nodes.menu,
+    d = wiredMessage(guild, f, "menu", menu, menu.data);
+  const aButton = d.buttons[0].customId,
+    selected = d.select.options[2].value;
+  a.ok(aButton.length <= 100 && d.select.customId.length <= 100);
+  a.notEqual(aButton, menu.data.buttons[0].customId);
+  a.equal(
+    resolveChoice(guild, f, "COMPONENT_BUTTON", aButton, []).entryKey,
+    "menu:btn:btn-help",
+  );
+  a.equal(
+    resolveChoice(guild, f, "COMPONENT_SELECT", d.select.customId, [selected])
+      .entryKey,
+    "menu:opt:three",
+  );
+  a.equal(
+    resolveChoice(guild, f, "COMPONENT_SELECT", d.select.customId, ["unknown"]),
+    null,
+  );
+  a.equal(
+    resolveChoice(guild, f, "COMPONENT_SELECT", d.select.customId, [
+      selected,
+      selected,
+    ]),
+    null,
+  );
+  a.equal(
+    resolveChoice(guild, f, "COMPONENT_BUTTON", d.select.customId, []),
+    null,
+  );
+  a.equal(
+    resolveChoice("100000000000000003", f, "COMPONENT_BUTTON", aButton, []),
+    null,
+  );
+  const wrong = aButton.slice(0, -1) + (aButton.endsWith("0") ? "1" : "0");
+  a.equal(resolveChoice(guild, f, "COMPONENT_BUTTON", wrong, []), null);
+  a.equal(
+    resolveChoice(
+      guild,
+      { ...f, enabled: false },
+      "COMPONENT_BUTTON",
+      aButton,
+      [],
+    ),
+    null,
+  );
+  const changed = structuredClone(f);
+  changed.flowGraph.nodes[1].data.text = "new message";
+  a.equal(resolveChoice(guild, changed, "COMPONENT_BUTTON", aButton, []), null);
+  const payload = require("../dist/discord/actions").messagePayload(d);
+  a.equal(payload.components.length, 2);
+  payload.components.forEach((r) => r.toJSON());
+});
+
+test("callable entry is explicit; interactive choices and modal aren't allowed on callable paths", () => {
+  const x = require("./advanced-fixture.cjs");
+  const f = normalizeFlow(x.callable());
+  a.equal(f.triggerType, "CALLABLE");
+  const bad = x.menu();
+  bad.triggerType = "CALLABLE";
+  bad.triggerConfig = { name: "Run" };
+  a.throws(() => normalizeFlow(bad), /Callable entry/);
+  const c = x.caller("invalid-id");
+  a.throws(() => normalizeFlow(c), /Invalid flow call target/);
 });

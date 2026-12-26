@@ -35,6 +35,16 @@ jobs:
       - run: psql -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE builder_browser'
       - run: npx playwright install --with-deps chromium
       - run: sh scripts/test-stack.sh
+      - uses: actions/checkout@v4
+        with:
+          ref: b56212526f9d67e288c40e8cade2b1381076b98c
+          path: .baseline-111
+      - name: Verify upgrade from pinned v1.1.1
+        run: |
+          ln -s "$PWD/node_modules" .baseline-111/node_modules
+          (cd .baseline-111 && ../node_modules/.bin/tsc)
+          psql -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE builder_upgrade'
+          BASELINE_DIR="$PWD/.baseline-111" BUILDER_UPGRADE_DB=builder_upgrade node test/upgrade.cjs
   compose:
     runs-on: ubuntu-latest
     timeout-minutes: 18

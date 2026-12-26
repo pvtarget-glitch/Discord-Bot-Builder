@@ -79,7 +79,7 @@ export function makeActions(
   ctx: Dict,
   ephemeral: boolean,
 ) {
-  return async (type: string, d: Dict) => {
+  return async (type: string, d: Dict, runCtx: Dict = ctx) => {
     const me = guild.members.me;
     if (!me) throw Error("Discord bot member unavailable");
     const target = async (x: string) => {
@@ -104,16 +104,26 @@ export function makeActions(
           ).send(payload);
         else {
           if (!i?.isRepliable?.()) throw Error("Interaction reply unavailable");
-          if (i.deferred && !i.replied) m = await i.editReply(payload);
-          else if (i.replied)
+          if (i.deferred && !i.replied) {
+            if (
+              i.ephemeral === false &&
+              (ephemeral || runCtx.privateReply || d.mode === "ephemeral")
+            )
+              throw Error(
+                "Permission denied: private reply cannot use a public defer",
+              );
+            m = await i.editReply(payload);
+          } else if (i.replied)
             m = await i.followUp({
               ...payload,
-              ephemeral: ephemeral || d.mode === "ephemeral",
+              ephemeral:
+                ephemeral || runCtx.privateReply || d.mode === "ephemeral",
             });
           else {
             await i.reply({
               ...payload,
-              ephemeral: ephemeral || d.mode === "ephemeral",
+              ephemeral:
+                ephemeral || runCtx.privateReply || d.mode === "ephemeral",
             });
             m = await i.fetchReply();
           }

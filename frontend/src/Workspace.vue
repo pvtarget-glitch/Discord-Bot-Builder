@@ -76,6 +76,19 @@ async function action(op: string, f: D) {
     if (op === "edit") return router.push("/guild/" + g + "/flows/" + f.id);
     const path = base + "flows/" + f.id;
     if (op === "delete") {
+      const usedBy = rows.value
+        .filter((row) => row.calls?.includes(f.id))
+        .map((row) => row.name);
+      if (usedBy.length) {
+        alert(
+          tr("Сценарий вызывается из:") +
+            "\n" +
+            usedBy.join("\n") +
+            "\n" +
+            tr("Сначала удалите блоки вызова."),
+        );
+        return;
+      }
       if (!confirm(tr("Удалить сценарий") + " «" + f.name + "»?")) return;
       await api(path, "DELETE");
     } else if (op === "duplicate") await api(path + "/duplicate", "POST");
@@ -196,9 +209,14 @@ function options(k: string) {
   >
   <template v-if="sec === 'flows'"
     ><div class="actions">
-      <button class="primary" @click="safe(() => create(blank()))">
+      <button
+        class="primary"
+        :disabled="busy"
+        @click="safe(() => create(blank()))"
+      >
         <CirclePlus :size="16" /> {{ tr("Создать сценарий") }}</button
-      ><button @click="file?.click()">{{ tr("Импорт JSON") }}</button
+      ><button :disabled="busy" @click="file?.click()">
+        {{ tr("Импорт JSON") }}</button
       ><select
         v-model="filter"
         style="width: auto"
@@ -211,6 +229,7 @@ function options(k: string) {
             ['event', 'События'],
             ['component', 'Кнопки и формы'],
             ['schedule', 'Расписание'],
+            ['callable', 'Вызываемые'],
           ]"
           :value="v"
         >
@@ -223,7 +242,8 @@ function options(k: string) {
         <div>
           <span class="badge"
             >{{ displayCode(f.category) }} {{ tr("· запусков") }}
-            {{ f.executionCount }}</span
+            {{ f.executionCount }} · {{ tr("Входов:") }}
+            {{ f.entryCount ?? 1 }}</span
           >
           <h2>{{ f.name }}</h2>
           <small>{{ f.description }}</small>

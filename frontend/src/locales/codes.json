@@ -58,5 +58,7 @@
   "BOOLEAN": ["Да / Нет", "Boolean"],
   "USER": ["Участник", "Member"],
   "ROLE": ["Роль", "Role"],
-  "CHANNEL": ["Канал", "Channel"]
+  "CHANNEL": ["Канал", "Channel"],
+  "CALLABLE": ["Вызываемый сценарий", "Callable entry"],
+  "callable": ["Вызываемые", "Callable"]
 }

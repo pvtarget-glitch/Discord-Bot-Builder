@@ -16,6 +16,8 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import { checkFlowLinks, summary } from "./flow-links";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
@@ -23,7 +25,7 @@ import { user } from "./auth";
 import { db, repo } from "../database/store";
 import { access, client, syncCommands } from "../discord/gateway";
 import { check, denied, id, obj, str, logs } from "../security";
-import { exportFlow, normalizeFlow, Dict } from "../engine/model";
+import { exportFlow, normalizeFlow, Dict, hasSlash } from "../engine/model";
 import { catalog, presets } from "../engine/presets";
 import { runFlow, throttle } from "../engine/runtime";
 import {
@@ -121,7 +123,7 @@ export class GuildApi {
   }
   @Get("guild/:g/flows") async flows(@Req() r: Request, @Param("g") g: string) {
     await grant(r, g);
-    return repo("flow").find({
+    const rows = await repo("flow").find({
       where: { guildId: g },
       order: { updatedAt: "DESC" },
       select: [
@@ -131,11 +133,16 @@ export class GuildApi {
         "enabled",
         "category",
         "triggerType",
+        "triggerConfig",
+        "flowGraph",
+        "executionPlan",
         "executionCount",
         "lastExecutedAt",
       ],
     });
+    return rows.map(summary);
   }
+
   @Get("guild/:g/flows/:k") async flow(
     @Req() r: Request,
     @Param("g") g: string,
@@ -153,9 +160,11 @@ export class GuildApi {
     const f = normalizeFlow(b);
     const s = await lockedMedia(g, async () => {
       await ensureLocalImages(g, f.flowGraph);
-      return repo("flow").save({ ...f, guildId: g, createdById: uid });
+      const row = { ...f, id: randomUUID(), guildId: g, createdById: uid };
+      await checkFlowLinks(g, [row]);
+      return repo("flow").save(row);
     });
-    if (f.enabled && f.triggerType === "SLASH_COMMAND") syncCommands(g);
+    if (f.enabled && hasSlash(f)) syncCommands(g);
     return s;
   }
   @Put("guild/:g/flows/:k") async update(
@@ -169,14 +178,12 @@ export class GuildApi {
       const old = await findFlow(g, k),
         v = normalizeFlow(b);
       await ensureLocalImages(g, v.flowGraph, old.flowGraph);
+      await checkFlowLinks(g, [{ ...v, id: k, guildId: g }]);
       await repo("flow").update(
         { id: k, guildId: g },
         { ...v, updatedAt: new Date() },
       );
-      if (
-        (old.enabled && old.triggerType === "SLASH_COMMAND") ||
-        (v.enabled && v.triggerType === "SLASH_COMMAND")
-      )
+      if ((old.enabled && hasSlash(old)) || (v.enabled && hasSlash(v)))
         syncCommands(g);
       return findFlow(g, k);
     });
@@ -190,15 +197,18 @@ export class GuildApi {
     return lockedMedia(g, async () => {
       const f = exportFlow(await findFlow(g, k));
       await ensureLocalImages(g, f.flowGraph);
-      return repo("flow").save({
+      const copy = {
         ...normalizeFlow({
           ...f,
           name: f.name.slice(0, 93) + " (copy)",
           enabled: false,
         }),
+        id: randomUUID(),
         guildId: g,
         createdById: uid,
-      });
+      };
+      await checkFlowLinks(g, [copy]);
+      return repo("flow").save(copy);
     });
   }
   @Get("guild/:g/flows/:k/export") async exp(
@@ -215,10 +225,51 @@ export class GuildApi {
     @Param("k") k: string,
   ) {
     await grant(r, g);
-    const f = await findFlow(g, k);
-    await lockedMedia(g, () => repo("flow").delete({ id: k, guildId: g }));
-    if (f.enabled && f.triggerType === "SLASH_COMMAND") syncCommands(g);
+    await lockedMedia(g, async () => {
+      const f = await findFlow(g, k);
+      await checkFlowLinks(g, [], k);
+      await repo("flow").delete({ id: k, guildId: g });
+      if (f.enabled && hasSlash(f)) syncCommands(g);
+    });
     return { ok: true };
+  }
+  @Post("guild/:g/flows/bundle") async bundle(
+    @Req() r: Request,
+    @Param("g") g: string,
+    @Body() b: any,
+  ) {
+    const { uid } = await grant(r, g);
+    obj(b, ["mainId", "flows"]);
+    check(
+      Array.isArray(b.flows) && b.flows.length >= 2 && b.flows.length <= 4,
+      "Invalid draft bundle",
+    );
+    const refs = new Map<string, string>();
+    for (const item of b.flows) {
+      obj(item, ["id", "flow"]);
+      uuid(item.id);
+      check(!refs.has(item.id), "Invalid draft bundle");
+      refs.set(item.id, randomUUID());
+    }
+    check(refs.has(b.mainId), "Invalid draft bundle");
+    const rows = b.flows.map((item: any) => {
+      const f = normalizeFlow({ ...item.flow, enabled: false });
+      for (const node of f.flowGraph.nodes)
+        if (node.type === "CALL_FLOW" && refs.has(node.data.flowId))
+          node.data.flowId = refs.get(node.data.flowId)!;
+      return {
+        ...normalizeFlow({ ...exportFlow(f), enabled: false }),
+        id: refs.get(item.id)!,
+        guildId: g,
+        createdById: uid,
+      };
+    });
+    return lockedMedia(g, async () => {
+      for (const row of rows) await ensureLocalImages(g, row.flowGraph);
+      await checkFlowLinks(g, rows);
+      await db.transaction((em) => em.insert("bot_flows", rows));
+      return { id: refs.get(b.mainId) };
+    });
   }
   @Post("guild/:g/dry-run") async dry(
     @Req() r: Request,
@@ -236,11 +287,37 @@ export class GuildApi {
         "message",
         "roleIds",
         "channel",
+        "entry",
+        "companions",
       ]);
+    const sample = b.sample || {};
+    check(
+      sample.entry === undefined ||
+        (typeof sample.entry === "string" && sample.entry.length <= 260),
+      "Invalid execution entry",
+    );
+    const companions: Record<string, Dict> = Object.create(null);
+    if (sample.companions !== undefined) {
+      check(
+        Array.isArray(sample.companions) && sample.companions.length <= 3,
+        "Invalid draft bundle",
+      );
+      for (const item of sample.companions) {
+        obj(item, ["id", "flow"]);
+        uuid(item.id);
+        check(!companions[item.id], "Invalid draft bundle");
+        companions[item.id] = {
+          ...normalizeFlow(item.flow),
+          id: item.id,
+          guildId: g,
+        };
+      }
+    }
+    const { entry, companions: _companions, ...input } = sample;
     return runFlow(
       f,
       {
-        ...b.sample,
+        ...input,
         guild: { id: g, name: "Preview", memberCount: 10 },
         user: {
           id: uid,
@@ -253,6 +330,7 @@ export class GuildApi {
         throw Error("Dry run attempted live action");
       },
       true,
+      { entry, companions },
     );
   }
   @Get("guild/:g/templates") async templates(
@@ -271,11 +349,15 @@ export class GuildApi {
     const { uid } = await grant(r, g);
     const guild = await repo("guild").findOneByOrFail({ guildId: g });
     const fs = presets(k, b, guild.language === "en" ? "en" : "ru");
-    await db.transaction(async (em) => {
-      await em.insert(
-        "bot_flows",
-        fs.map((f) => ({ ...f, guildId: g, createdById: uid })),
-      );
+    await lockedMedia(g, async () => {
+      const rows = fs.map((f) => ({
+        ...f,
+        id: randomUUID(),
+        guildId: g,
+        createdById: uid,
+      }));
+      await checkFlowLinks(g, rows);
+      await db.transaction((em) => em.insert("bot_flows", rows));
     });
     syncCommands(g);
     return { count: fs.length };

@@ -77,10 +77,101 @@ export const lessons = [
       ],
     ],
   },
+  {
+    key: "buttons",
+    number: "04",
+    label: "Меню и кнопки с ветками",
+    title: "Соберите интерактивное меню",
+    command: "/menu",
+    time: "6 минут",
+    intro:
+      "Одна команда показывает кнопки и меню выбора. Каждый выход ведёт к своему ответу; ожидание нажатия не блокирует сценарий.",
+    chain: ["Команда /menu", "Кнопки и меню", "Ответ выбранной ветки"],
+    steps: [
+      [
+        "Найдите выходы",
+        "На блоке «Сообщение» есть выходы двух кнопок и трёх пунктов меню. Перетащите выход нужного пункта на сообщение. Вариант без собственной связи может идти в «Иначе».",
+      ],
+      [
+        "Попробуйте выбор",
+        "Нажмите «Проверить: /menu». Команда только показывает меню. Затем проверьте каждый пункт или кнопку отдельно: трасса начинается с выбранного ответа, не с команды.",
+      ],
+      [
+        "Добавьте пункт",
+        "Добавьте пункт в инспекторе и соедините его выход с ответом. Не нужны сравнения one и two и ручной Custom ID. Перед сохранением проверьте все ветки.",
+      ],
+    ],
+  },
+  {
+    key: "multiflow",
+    number: "05",
+    label: "Триггеры и вызовы сценариев",
+    title: "Переиспользуйте общую логику",
+    command: "/reuse · /reuse-again",
+    time: "7 минут",
+    intro:
+      "Две независимые команды используют общий вызываемый сценарий. Он изменяет тестовую переменную, управление возвращается в вызывающую цепочку.",
+    chain: ["Две команды", "Выполнить другой сценарий", "Разные ответы"],
+    steps: [
+      [
+        "Выберите точку входа",
+        "На холсте два триггера. Нажмите любой из них и настройте имя команды. Каждый вызов стартует только в своей ветке.",
+      ],
+      [
+        "Подключите общий сценарий",
+        "В блоке «Выполнить другой сценарий» выбран учебный счётчик. Для теста он существует только в тренажёре; при сохранении будут созданы два выключенных черновика.",
+      ],
+      [
+        "Проверьте возврат",
+        "Проверьте /reuse и /reuse-again. Трасса включает шаги общего счётчика и ответ из выбранной ветки. Для реального запуска сначала включите вызываемый сценарий, затем оба входа основного.",
+      ],
+    ],
+  },
 ] as const;
-export type Practice = "hello" | "branch";
+export type Practice = "hello" | "branch" | "buttons" | "multiflow";
+export const practiceMainId = "f0000000-0000-4000-8000-000000000001";
+const helperId = "f0000000-0000-4000-8000-000000000002";
 export const isPractice = (s: unknown): s is Practice =>
-  s === "hello" || s === "branch";
+  s === "hello" || s === "branch" || s === "buttons" || s === "multiflow";
+export function lessonCompanions(kind: Practice): { id: string; flow: D }[] {
+  if (kind !== "multiflow") return [];
+  return [
+    {
+      id: helperId,
+      flow: {
+        ...blank(),
+        name: tr("Практика: общий счётчик"),
+        enabled: true,
+        triggerType: "CALLABLE",
+        triggerConfig: { name: tr("Увеличить счётчик") },
+        flowGraph: {
+          nodes: [
+            {
+              id: "countEntry",
+              type: "TRIGGER",
+              data: {},
+              position: { x: 50, y: 80 },
+            },
+            {
+              id: "increment",
+              type: "MATH_VARIABLE",
+              data: {
+                scope: "guild",
+                key: "practice_counter",
+                operation: "+",
+                value: "1",
+              },
+              position: { x: 310, y: 80 },
+            },
+          ],
+          edges: [
+            { source: "countEntry", target: "increment", sourceHandle: "next" },
+          ],
+        },
+      },
+    },
+  ];
+}
 export function exercise(kind: Practice): D {
   if (kind === "hello")
     return {
@@ -100,6 +191,103 @@ export function exercise(kind: Practice): D {
     target,
     sourceHandle,
   });
+  if (kind === "buttons") {
+    const label = (s: string) => tr(s);
+    return {
+      ...blank(),
+      name: tr("Практика: интерактивное меню"),
+      enabled: false,
+      triggerConfig: { name: "menu", description: tr("Открыть учебное меню") },
+      flowGraph: {
+        nodes: [
+          n("start", "TRIGGER", 10, 150),
+          n("menu", "SEND_MESSAGE", 250, 70, {
+            mode: "reply",
+            text: tr("Выберите действие:"),
+            buttons: [
+              { customId: "btn-info", label: label("Информация") },
+              { customId: "btn-ping", label: label("Проверка") },
+            ],
+            select: {
+              customId: "choose",
+              placeholder: label("Выберите…"),
+              options: [
+                { label: label("Первый"), value: "one" },
+                { label: label("Второй"), value: "two" },
+                { label: label("Третий"), value: "three" },
+              ],
+            },
+          }),
+          n("info", "SEND_MESSAGE", 570, 0, {
+            mode: "reply",
+            text: tr("Информация о боте"),
+          }),
+          n("ping", "SEND_MESSAGE", 570, 110, { mode: "reply", text: "Pong!" }),
+          n("one", "SEND_MESSAGE", 570, 220, {
+            mode: "reply",
+            text: tr("Выбран первый пункт"),
+          }),
+          n("two", "SEND_MESSAGE", 570, 330, {
+            mode: "reply",
+            text: tr("Выбран второй пункт"),
+          }),
+          n("three", "SEND_MESSAGE", 570, 440, {
+            mode: "reply",
+            text: tr("Выбран третий пункт"),
+          }),
+        ],
+        edges: [
+          edge("start", "menu"),
+          edge("menu", "info", "btn:btn-info"),
+          edge("menu", "ping", "btn:btn-ping"),
+          edge("menu", "one", "opt:one"),
+          edge("menu", "two", "opt:two"),
+          edge("menu", "three", "default"),
+        ],
+      },
+    };
+  }
+  if (kind === "multiflow")
+    return {
+      ...blank(),
+      name: tr("Практика: два входа"),
+      enabled: false,
+      triggerConfig: { name: "reuse", description: tr("Первая команда") },
+      flowGraph: {
+        nodes: [
+          n("start", "TRIGGER", 10, 60),
+          n("again", "TRIGGER", 10, 240, {
+            triggerType: "SLASH_COMMAND",
+            triggerConfig: {
+              name: "reuse-again",
+              description: tr("Дополнительная команда"),
+            },
+          }),
+          n("callFirst", "CALL_FLOW", 270, 60, {
+            flowId: helperId,
+            entryId: "countEntry",
+          }),
+          n("callAgain", "CALL_FLOW", 270, 240, {
+            flowId: helperId,
+            entryId: "countEntry",
+          }),
+          n("replyFirst", "SEND_MESSAGE", 540, 60, {
+            mode: "reply",
+            text: tr("Первый вход: счётчик {{var.guild.practice_counter}}"),
+          }),
+          n("replyAgain", "SEND_MESSAGE", 540, 240, {
+            mode: "reply",
+            text: tr("Второй вход: счётчик {{var.guild.practice_counter}}"),
+          }),
+        ],
+        edges: [
+          edge("start", "callFirst"),
+          edge("callFirst", "replyFirst"),
+          edge("again", "callAgain"),
+          edge("callAgain", "replyAgain"),
+        ],
+      },
+    };
   return {
     ...blank(),
     name: tr("Практика: встреча"),
