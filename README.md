@@ -47,6 +47,15 @@ Included packs: tickets (open/private room/close), self-service roles, welcome +
 - **Журнал:** recent executions with per-step traces and status filtering. Owner-only access to the bounded, rotating application log.
 - System, light and dark themes; UI fonts are served locally. Switch the entire dashboard between Russian and English in the top bar, before or after signing in. The preference is stored in this browser. The separate **Bot response language** setting applies to runtime notices and new template installations on one server; it never rewrites existing flow names or message text.
 
+## Server media library (v1.1.1)
+
+**Templates → Server media library** lists images for the selected Discord server, file counts and total size. Upload PNG, JPEG, GIF or WebP (up to 2 MiB input, 16 MP; converted to WebP, max 1400 × 1400). Copy a public URL for use in a Discord embed, delete one image, or remove unused files. Inside a Message/Edit message block, **Configure Embed → Uploaded images** provides quick selection and upload. Selection fills the image URL immediately; save the flow to keep it. Practice mode does not request or modify the media library.
+
+- New files are stored under `uploads/embeds/<guildId>/<uuid>.webp`. Existing `/uploads/embeds/<uuid>.webp` links continue to work; legacy files are not listed or deleted by the new catalog.
+- Usage comes from literal URLs in a server's saved flows (including disabled drafts) and Embed templates. A used file requires a warning and explicit deletion. Removing it breaks its existing links; it does not rewrite saved flows. Bulk deletion rechecks usage with serialized server mutations.
+- Unsaved editor changes, dynamically constructed references, other servers' content and links shared outside the builder are **not** counted in this server's usage. Review before cleanup and use the Refresh button after editing in another tab. Public image links are intentionally accessible without Discord dashboard authentication so Discord can fetch them. Never upload secrets or confidential files here.
+- API: authenticated `GET/POST/DELETE /api/guild/:g/images` for list, upload and unused cleanup, and `DELETE /api/guild/:g/images/:name` for an explicit deletion. List entries include UUID filename, relative URL, byte size, last-modified timestamp in ms, usage boolean and saved flow/template names. The UI sends `unusedOnly=true` when deleting an item believed unused; the server rejects that request if the image has since gained a reference. Image management uses the guild's existing access rules.
+
 ## VPS, persistence and updates
 
 Default binding is **127.0.0.1**. Copy `.env.example` to `.env` and set `APP_ORIGIN=https://bots.your-domain.example` before first setup. Terminate TLS in a reverse proxy (for example Caddy: `reverse_proxy 127.0.0.1:3000`). Keep PostgreSQL/Redis and the setup code private. Non-loopback HTTP origins are rejected. The domain in Discord's redirect URI must match exactly. For public access to uploaded embed images Discord also needs HTTPS access to `/uploads/embeds/`.

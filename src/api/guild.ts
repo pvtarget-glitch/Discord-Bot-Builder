@@ -16,17 +16,24 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import sharp from "sharp";
-import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { user } from "./auth";
 import { db, repo } from "../database/store";
 import { access, client, syncCommands } from "../discord/gateway";
-import { check, denied, id, obj, str, uploads, logs } from "../security";
+import { check, denied, id, obj, str, logs } from "../security";
 import { exportFlow, normalizeFlow, Dict } from "../engine/model";
 import { catalog, presets } from "../engine/presets";
 import { runFlow, throttle } from "../engine/runtime";
+import {
+  lockedMedia,
+  ensureLocalImages,
+  listImages,
+  storeImage,
+  deleteImage,
+  cleanupImages,
+} from "./media";
 async function grant(req: Request, g: string, admin = false) {
   const uid = user(req);
   check(id(g), "Invalid guild ID");
@@ -144,7 +151,10 @@ export class GuildApi {
   ) {
     const { uid } = await grant(r, g);
     const f = normalizeFlow(b);
-    const s = await repo("flow").save({ ...f, guildId: g, createdById: uid });
+    const s = await lockedMedia(g, async () => {
+      await ensureLocalImages(g, f.flowGraph);
+      return repo("flow").save({ ...f, guildId: g, createdById: uid });
+    });
     if (f.enabled && f.triggerType === "SLASH_COMMAND") syncCommands(g);
     return s;
   }
@@ -155,34 +165,40 @@ export class GuildApi {
     @Body() b: any,
   ) {
     await grant(r, g);
-    const old = await findFlow(g, k),
-      v = normalizeFlow(b);
-    await repo("flow").update(
-      { id: k, guildId: g },
-      { ...v, updatedAt: new Date() },
-    );
-    if (
-      (old.enabled && old.triggerType === "SLASH_COMMAND") ||
-      (v.enabled && v.triggerType === "SLASH_COMMAND")
-    )
-      syncCommands(g);
-    return findFlow(g, k);
+    return lockedMedia(g, async () => {
+      const old = await findFlow(g, k),
+        v = normalizeFlow(b);
+      await ensureLocalImages(g, v.flowGraph, old.flowGraph);
+      await repo("flow").update(
+        { id: k, guildId: g },
+        { ...v, updatedAt: new Date() },
+      );
+      if (
+        (old.enabled && old.triggerType === "SLASH_COMMAND") ||
+        (v.enabled && v.triggerType === "SLASH_COMMAND")
+      )
+        syncCommands(g);
+      return findFlow(g, k);
+    });
   }
   @Post("guild/:g/flows/:k/duplicate") async copy(
     @Req() r: Request,
     @Param("g") g: string,
     @Param("k") k: string,
   ) {
-    const { uid } = await grant(r, g),
-      f = exportFlow(await findFlow(g, k));
-    return repo("flow").save({
-      ...normalizeFlow({
-        ...f,
-        name: f.name.slice(0, 93) + " (copy)",
-        enabled: false,
-      }),
-      guildId: g,
-      createdById: uid,
+    const { uid } = await grant(r, g);
+    return lockedMedia(g, async () => {
+      const f = exportFlow(await findFlow(g, k));
+      await ensureLocalImages(g, f.flowGraph);
+      return repo("flow").save({
+        ...normalizeFlow({
+          ...f,
+          name: f.name.slice(0, 93) + " (copy)",
+          enabled: false,
+        }),
+        guildId: g,
+        createdById: uid,
+      });
     });
   }
   @Get("guild/:g/flows/:k/export") async exp(
@@ -200,7 +216,7 @@ export class GuildApi {
   ) {
     await grant(r, g);
     const f = await findFlow(g, k);
-    await repo("flow").delete({ id: k, guildId: g });
+    await lockedMedia(g, () => repo("flow").delete({ id: k, guildId: g }));
     if (f.enabled && f.triggerType === "SLASH_COMMAND") syncCommands(g);
     return { ok: true };
   }
@@ -359,7 +375,30 @@ export class GuildApi {
         JSON.stringify(b).length < 12000,
       "Invalid embed template",
     );
-    return repo("embed").save({ ...b, guildId: g });
+    return lockedMedia(g, async () => {
+      await ensureLocalImages(g, b.embedData);
+      return repo("embed").save({ ...b, guildId: g });
+    });
+  }
+  @Get("guild/:g/images")
+  async images(@Req() r: Request, @Param("g") g: string) {
+    await grant(r, g);
+    return lockedMedia(g, () => listImages(g));
+  }
+  @Delete("guild/:g/images/:name")
+  async removeImage(
+    @Req() r: Request,
+    @Param("g") g: string,
+    @Param("name") name: string,
+    @Query("unusedOnly") unusedOnly: string,
+  ) {
+    await grant(r, g);
+    return lockedMedia(g, () => deleteImage(g, name, unusedOnly === "true"));
+  }
+  @Delete("guild/:g/images")
+  async removeUnusedImages(@Req() r: Request, @Param("g") g: string) {
+    await grant(r, g);
+    return lockedMedia(g, () => cleanupImages(g));
   }
   @Post("guild/:g/images")
   @UseInterceptors(
@@ -381,8 +420,7 @@ export class GuildApi {
       meta && ["jpeg", "png", "webp", "gif"].includes(meta.format || ""),
       "Invalid image",
     );
-    const name = randomUUID() + ".webp";
-    await im
+    const buffer = await im
       .rotate()
       .resize({
         width: 1400,
@@ -391,7 +429,9 @@ export class GuildApi {
         withoutEnlargement: true,
       })
       .webp()
-      .toFile(path.join(uploads, "embeds", name));
-    return { url: "/uploads/embeds/" + name };
+      .toBuffer()
+      .catch(() => null);
+    check(buffer, "Invalid image");
+    return lockedMedia(g, () => storeImage(g, buffer));
   }
 }

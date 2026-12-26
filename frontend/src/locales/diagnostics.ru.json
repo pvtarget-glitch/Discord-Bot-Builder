@@ -105,5 +105,11 @@
   "HTTP response too large": "Слишком большой HTTP-ответ",
   "HTTP response failed": "Ошибка при получении HTTP-ответа",
   "HTTP request failed": "Не удалось выполнить HTTP-запрос",
-  "Invalid request origin": "Недопустимый источник запроса"
+  "Invalid request origin": "Недопустимый источник запроса",
+  "Invalid media directory": "Некорректная директория медиафайлов",
+  "Invalid image filename": "Недопустимое имя файла изображения",
+  "Image not found": "Изображение не найдено",
+  "Selected image no longer exists": "Выбранное изображение больше не существует",
+  "Image is now in use; refresh before deleting": "Изображение теперь используется. Обновите список перед удалением",
+  "File too large": "Файл слишком большой"
 }

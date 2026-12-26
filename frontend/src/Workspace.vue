@@ -3,6 +3,7 @@ import { tr, language, displayCode, feedback, appJson } from "./i18n";
 import { computed, ref, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { CirclePlus, Layers, Activity, BookOpen } from "lucide-vue-next";
+import MediaGallery from "./MediaGallery.vue";
 import { api, blank, cleanFlow, download, useApp, type D } from "./lib";
 const app = useApp(),
   route = useRoute(),
@@ -286,8 +287,9 @@ function options(k: string) {
           <option v-for="v in options(k)" :value="v.id">{{ v.name }}</option>
         </select></label
       ><button class="primary">{{ tr("Установить сценарии") }}</button>
-    </form></template
-  >
+    </form>
+    <MediaGallery :base="base"
+  /></template>
   <input
     v-if="sec === 'flows' || sec === 'templates'"
     ref="file"

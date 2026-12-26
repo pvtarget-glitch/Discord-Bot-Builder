@@ -38,6 +38,8 @@ export function feedback(message: string | null | undefined) {
   if (!message) return "";
   const installed = /^Установлено сценариев: (\d+)$/.exec(message);
   if (installed) return tr("Установлено сценариев:") + " " + installed[1];
+  const removed = /^Удалено файлов: (\d+)$/.exec(message);
+  if (removed) return tr("Удалено файлов:") + " " + removed[1];
   if (language.value === "ru") return lookup(diagnostics, message);
   return tr(message);
 }
