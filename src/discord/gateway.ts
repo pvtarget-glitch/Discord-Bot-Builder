@@ -507,6 +507,11 @@ export async function disconnect() {
   await bounded(Promise.allSettled([...inflight.values()]), 2500).catch(() => {});
   inflight.clear();
 }
+// Only ordinary roles belonging to this guild's freshly fetched catalog
+// can grant editor access; @everyone and integration/bot-managed roles cannot.
+export function eligibleEditorRole(g: string, role?: {id:string;managed:boolean}) {
+  return !!role && role.id !== g && role.managed === false;
+}
 export async function access(g: string, user: string) {
   const c = await instance();
   if (c.ownerDiscordIds.includes(user)) return "owner";
@@ -514,14 +519,16 @@ export async function access(g: string, user: string) {
   if (!client?.isReady()) return null;
   const guild = client.guilds.cache.get(g);
   if (!guild || guild.available === false) return null;
-  const m = await bounded((async () => {
-    await guild.roles.fetch();
-    return guild.members.fetch({ user, force: true });
+  const fresh = await bounded((async () => {
+    const roles = await guild.roles.fetch();
+    const member = await guild.members.fetch({ user, force: true });
+    return {roles, member};
   })(), 7000).catch(() => null);
-  if (!m) return null;
-  if (m.permissions.has(PermissionsBitField.Flags.ManageGuild)) return "admin";
+  if (!fresh) return null;
+  if (fresh.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) return "admin";
   const cfg = await repo("guild").findOneBy({ guildId: g });
-  return cfg?.editorRoleIds.some((r: string) => m.roles.cache.has(r))
+  return cfg?.editorRoleIds.some((r: string) =>
+    eligibleEditorRole(g, fresh.roles.get(r)) && fresh.member.roles.cache.has(r))
     ? "editor"
     : null;
 }

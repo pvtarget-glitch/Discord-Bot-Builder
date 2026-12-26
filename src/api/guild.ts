@@ -24,7 +24,8 @@ import { open } from "node:fs/promises";
 import path from "node:path";
 import { user } from "./auth";
 import { db, repo } from "../database/store";
-import { access, client, syncCommands } from "../discord/gateway";
+import { access, client, syncCommands, eligibleEditorRole } from "../discord/gateway";
+import { bounded } from "../engine/deadline";
 import { check, denied, id, obj, str, logs } from "../security";
 import { exportFlow, normalizeFlow, Dict, hasSlash } from "../engine/model";
 import { catalog, presets } from "../engine/presets";
@@ -95,10 +96,11 @@ export class GuildApi {
             type: x.type,
           }))
         : [],
+      rolesAvailable: !!(client?.isReady() && d && d.available !== false),
       roles: d
         ? [...d.roles.cache.values()]
             .filter((x) => x.id !== g)
-            .map((x) => ({ id: x.id, name: x.name }))
+            .map((x) => ({ id: x.id, name: x.name, managed: x.managed !== false }))
         : [],
     };
   }
@@ -114,13 +116,31 @@ export class GuildApi {
         Array.isArray(b.editorRoleIds) &&
         b.editorRoleIds.length <= 50 &&
         b.editorRoleIds.every(id) &&
+        new Set(b.editorRoleIds).size === b.editorRoleIds.length &&
         (!b.logChannelId || id(b.logChannelId)),
       "Invalid guild settings",
     );
-    await repo("guild").update(
-      { guildId: g },
-      { ...b, logChannelId: b.logChannelId || null, updatedAt: new Date() },
-    );
+    // Keep saved legacy IDs (even if now missing/managed) until an admin
+    // removes them. Validate new additions under the settings row lock.
+    await db.transaction(async em => {
+      const [current] = await em.query(
+        'SELECT "editorRoleIds" FROM guild_configs WHERE "guildId"=$1 FOR UPDATE', [g],
+      );
+      if (!current) throw new NotFoundException("Guild not connected");
+      const prior = new Set<string>(current.editorRoleIds || []);
+      const additions: string[] = b.editorRoleIds.filter((r: string) => !prior.has(r));
+      if (additions.length) {
+        const guild = client?.isReady() ? client.guilds.cache.get(g) : undefined;
+        if (!guild || guild.available === false) throw new ServiceUnavailableException("Role catalog unavailable");
+        const roles = await bounded(guild.roles.fetch(), 7000).catch(() => null);
+        if (!roles) throw new ServiceUnavailableException("Role catalog unavailable");
+        check(additions.every(r => eligibleEditorRole(g, roles.get(r))),
+          "Invalid editor role for this guild");
+      }
+      await em.update("guild_configs", { guildId: g }, {
+        ...b, logChannelId: b.logChannelId || null, updatedAt: new Date(),
+      });
+    });
     return { ok: true };
   }
   @Get("guild/:g/flows") async flows(@Req() r: Request, @Param("g") g: string) {

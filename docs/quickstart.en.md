@@ -16,3 +16,7 @@
 ## Saving, exporting and returning to servers
 
 **Back to servers** opens the list of servers you can manage. If you have unsaved edits, cancel the warning to stay in the editor. Apply any changes in **All fields (JSON)**, save the scenario, then use **Export saved JSON**. Exporting from the list also downloads the last saved scenario, not an open draft. An import creates a separate disabled copy. Check its branches in Test run before enabling it. An export of one scenario contains its graph, not the contents of linked scenarios or uploaded images.
+
+## Editor roles
+
+In **Overview → Server settings → Editor roles**, use the searchable checkbox list (role name or ID). Selections remain while filtering; uncheck a role to remove it, then choose **Save settings**. Empty selection grants no role-based editor access. The owner and Discord server administrators retain their own access; editors can view server settings but cannot change them. You can select at most 50 ordinary roles from this server. Managed/bot roles and @everyone cannot grant editor access. Previously saved unavailable IDs remain visible until explicitly removed. When the bot cannot verify roles, you can remove saved selections, but you cannot add new ones.
