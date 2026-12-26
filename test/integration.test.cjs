@@ -273,6 +273,244 @@ test(
       a.equal(out.format, "webp");
       a.equal(out.width, 8);
       a.equal(out.exif, undefined);
+      const nodePath = require("node:path"),
+        { uploads, logs } = require("../dist/security"),
+        imagePrefix = "/uploads/embeds/" + fx.guild + "/",
+        name = img.url.slice(imagePrefix.length),
+        otherPath = "guild/" + fx.other + "/",
+        mediaDir = nodePath.join(uploads, "embeds", fx.guild);
+      a.match(img.url, new RegExp("^" + imagePrefix + "[0-9a-f-]{36}\\.webp$"));
+      a.ok(fs.statSync(nodePath.join(mediaDir, name)).isFile());
+      const uploadMore = async (base = path) => {
+        const fd = new FormData();
+        fd.append(
+          "file",
+          new Blob([bin], { type: "image/png" }),
+          "fixture.png",
+        );
+        const r = await fetch(origin + "/api/" + base + "images", {
+          method: "POST",
+          headers: { Origin: origin, Cookie: cookie },
+          body: fd,
+        });
+        a.equal(r.status, 201);
+        const img = await r.json();
+        return { ...img, name: img.url.split("/").at(-1) };
+      };
+      const listImages = async (base = path) =>
+          (await call(base + "images"))[1],
+        imageFlow = (label, url) => ({
+          ...flow,
+          name: label,
+          enabled: false,
+          flowGraph: line([
+            [
+              "SEND_MESSAGE",
+              { mode: "reply", text: "Image", embed: { image: url } },
+            ],
+          ]),
+        });
+      let entries = await listImages();
+      a.equal(entries.length, 1);
+      a.deepEqual(entries[0], {
+        name,
+        url: img.url,
+        size: fs.statSync(nodePath.join(mediaDir, name)).size,
+        createdAt: fs.statSync(nodePath.join(mediaDir, name)).mtimeMs,
+        inUse: false,
+        usedIn: [],
+      });
+      a.deepEqual(await listImages(otherPath), []);
+      a.equal(
+        (await call(path + "images", "GET", undefined, { Cookie: "" }))[0]
+          .status,
+        401,
+      );
+      const oldAccess = gateway.access;
+      try {
+        gateway.access = async (g, uid) =>
+          g === fx.other ? null : oldAccess(g, uid);
+        for (const [suffix, method] of [
+          ["images", "GET"],
+          ["images", "DELETE"],
+          ["images/" + name, "DELETE"],
+        ])
+          a.equal((await call(otherPath + suffix, method))[0].status, 403);
+      } finally {
+        gateway.access = oldAccess;
+      }
+      const free = await uploadMore(),
+        template = await uploadMore(),
+        otherImage = await uploadMore(otherPath);
+      fs.utimesSync(
+        nodePath.join(mediaDir, name),
+        new Date(1000),
+        new Date(1000),
+      );
+      fs.utimesSync(
+        nodePath.join(mediaDir, free.name),
+        new Date(2000),
+        new Date(2000),
+      );
+      fs.utimesSync(
+        nodePath.join(mediaDir, template.name),
+        new Date(3000),
+        new Date(3000),
+      );
+      a.equal(
+        (
+          await call(
+            path + "flows",
+            "POST",
+            imageFlow("Gallery flow", origin + img.url + "?v=1"),
+          )
+        )[0].status,
+        201,
+      );
+      a.equal(
+        (
+          await call(
+            path + "flows",
+            "POST",
+            imageFlow("Collision", free.url + ".bak"),
+          )
+        )[0].status,
+        201,
+      );
+      a.equal(
+        (
+          await call(
+            otherPath + "flows",
+            "POST",
+            imageFlow("Foreign reference", free.url),
+          )
+        )[0].status,
+        201,
+      );
+      a.equal(
+        (
+          await call(path + "embeds", "POST", {
+            name: "Saved-card",
+            embedData: { image: template.url },
+            componentsData: [],
+          })
+        )[0].status,
+        201,
+      );
+      const alternate = template.url.slice(1); // bare-path URL
+      const encoded = img.url.slice(0, -5) + "%2Ewebp";
+      a.equal(
+        (
+          await call(path + "embeds", "POST", {
+            name: "Encoded URL",
+            embedData: { image: encoded },
+            componentsData: [],
+          })
+        )[0].status,
+        201,
+      );
+      a.equal(
+        (
+          await call(path + "embeds", "POST", {
+            name: "Bare path URL",
+            embedData: { image: alternate },
+            componentsData: [],
+          })
+        )[0].status,
+        201,
+      );
+      entries = await listImages();
+      a.deepEqual(
+        entries.map((x) => x.name),
+        [template.name, free.name, name],
+      );
+      a.deepEqual(
+        entries.map((x) => x.usedIn),
+        [["Bare path URL", "Saved-card"], [], ["Encoded URL", "Gallery flow"]],
+      );
+      a.deepEqual(
+        entries.map((x) => x.inUse),
+        [true, false, true],
+      );
+      a.equal((await listImages(otherPath))[0].name, otherImage.name);
+      a.equal(
+        (await call(otherPath + "images/" + name, "DELETE"))[0].status,
+        404,
+      );
+      a.equal(
+        (await call(path + "images/%2e%2e%2f" + name, "DELETE"))[0].status,
+        400,
+      );
+      a.equal(
+        (await call(path + "images/" + name + ".bak", "DELETE"))[0].status,
+        400,
+      );
+      a.equal(
+        (await call(path + "images/" + name + "?unusedOnly=true", "DELETE"))[0]
+          .status,
+        409,
+      );
+      const legacy = "11111111-2222-3333-4444-555555555555.webp",
+        link = "11111111-2222-3333-4444-666666666666.webp",
+        dir = "11111111-2222-3333-4444-777777777777.webp";
+      const legacyPath = nodePath.join(uploads, "embeds", legacy);
+      fs.copyFileSync(nodePath.join(mediaDir, name), legacyPath);
+      fs.symlinkSync(legacyPath, nodePath.join(mediaDir, link));
+      fs.mkdirSync(nodePath.join(mediaDir, dir));
+      a.equal((await fetch(origin + "/uploads/embeds/" + legacy)).status, 200);
+      a.equal((await fetch(origin + imagePrefix + link)).status, 404);
+      a.equal((await fetch(origin + imagePrefix + dir)).status, 404);
+      a.equal((await call(path + "images/" + link, "DELETE"))[0].status, 404);
+      a.equal((await listImages()).length, 3);
+      a.equal((await call(path + "images", "DELETE"))[1].deleted, 1);
+      a.equal((await fetch(origin + free.url)).status, 404);
+      a.equal((await fetch(origin + img.url)).status, 200);
+      a.equal((await fetch(origin + template.url)).status, 200);
+      a.equal((await fetch(origin + otherImage.url)).status, 200);
+      a.ok(fs.lstatSync(nodePath.join(mediaDir, link)).isSymbolicLink());
+      a.equal(
+        (
+          await call(
+            path + "flows",
+            "POST",
+            imageFlow("Stale Editor", free.url),
+          )
+        )[0].status,
+        409,
+      );
+      const race = await uploadMore(),
+        [keep, clean] = await Promise.all([
+          call(path + "flows", "POST", imageFlow("Racing Editor", race.url)),
+          call(path + "images", "DELETE"),
+        ]);
+      a.equal(clean[0].status, 200);
+      if (keep[0].status === 201) {
+        a.equal((await fetch(origin + race.url)).status, 200);
+        a.ok((await listImages()).some((x) => x.name === race.name && x.inUse));
+      } else {
+        a.equal(keep[0].status, 409);
+        a.equal((await fetch(origin + race.url)).status, 404);
+      }
+      a.equal((await call(path + "images/" + name, "DELETE"))[0].status, 200);
+      a.equal((await call(path + "images/" + name, "DELETE"))[0].status, 404);
+      a.equal((await fetch(origin + img.url)).status, 404);
+      a.ok(fs.existsSync(legacyPath));
+      a.ok(
+        (await listImages()).some((x) => x.name === template.name && x.inUse),
+      );
+      const eventRows = fs
+        .readFileSync(nodePath.join(logs, "builder.log"), "utf8")
+        .trim()
+        .split("\n")
+        .map((x) => JSON.parse(x));
+      a.ok(
+        eventRows.filter(
+          (e) => e.event === "image.deleted" && e.guild === fx.guild,
+        ).length >= 2,
+      );
+      console.log(
+        "PASS media API: guild-scoped WebP, precise references, legacy GET, permission and traversal, symlink rejection, cleanup race, guarded and explicit delete",
+      );
       const bad = new FormData();
       bad.append(
         "file",

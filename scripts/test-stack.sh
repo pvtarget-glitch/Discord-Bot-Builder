@@ -11,6 +11,8 @@ node - <<'JS'
 const {Client}=require('pg');(async()=>{for(const database of [process.env.BUILDER_TEST_DB,process.env.BUILDER_BROWSER_DB]){const c=new Client({database});await c.connect();try{const result=await c.query("select count(*)::int AS n from pg_tables where schemaname='public'");if(result.rows[0].n!==0)throw Error('Test databases must be empty; existing tables found')}finally{await c.end()}}})().catch(e=>{console.error(e.message);process.exit(1)});
 JS
 BUILDER_INTEGRATION=1 PGDATABASE="$BUILDER_TEST_DB" npm test
+# Keep the browser fixture media, keys and logs separate from the API fixture.
+export STATE_DIR="$T/browser/state" LOG_DIR="$T/browser/logs" UPLOAD_DIR="$T/browser/uploads"
 PGDATABASE="$BUILDER_BROWSER_DB" node test/serve.cjs > "$T/server.log" 2>&1 &
 PID=$!
 trap 'kill "$PID" 2>/dev/null || true' EXIT

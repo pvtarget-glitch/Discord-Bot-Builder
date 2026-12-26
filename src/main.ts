@@ -10,7 +10,8 @@ import { AuthApi } from "./api/auth";
 import { GuildApi } from "./api/guild";
 import { connect, disconnect } from "./discord/gateway";
 import { redis } from "./engine/runtime";
-import { origin, uploads, audit } from "./security";
+import { publicImage } from "./api/media";
+import { origin, audit } from "./security";
 @Module({ controllers: [AuthApi, GuildApi] })
 class App {}
 export async function start() {
@@ -64,10 +65,25 @@ export async function start() {
   );
   web.use(
     "/uploads/embeds",
-    express.static(path.resolve(uploads, "embeds"), {
-      index: false,
-      dotfiles: "deny",
-    }),
+    async (
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (!["GET", "HEAD"].includes(req.method)) return res.sendStatus(405);
+      try {
+        const file = await publicImage(
+          decodeURIComponent(req.path).split("/").slice(1),
+        );
+        if (!file) return res.sendStatus(404);
+        // Used by Discord's CDN, so this deliberately does not require dashboard login.
+        res.sendFile(file, { cacheControl: false }, (error) => {
+          if (error) next(error);
+        });
+      } catch {
+        res.sendStatus(404);
+      }
+    },
   );
   web.use(express.static(path.resolve("web-dist"), { index: false }));
   web.get(

@@ -2,6 +2,7 @@
 import { tr, displayCode, feedback, appJson } from "./i18n";
 import TriggerForm from "./TriggerForm.vue";
 import ComponentForm from "./ComponentForm.vue";
+import MediaGallery from "./MediaGallery.vue";
 import { ref, computed, onMounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -54,6 +55,7 @@ const app = useApp(),
   saving = ref(false),
   savedEmbeds = ref<D[]>([]),
   embedName = ref(""),
+  mediaRevision = ref(0),
   { fitView, screenToFlowCoordinate } = useVueFlow();
 const node = computed(() => nodes.value.find((n) => n.id === selected.value));
 async function go(fn: () => Promise<unknown>) {
@@ -214,6 +216,7 @@ async function save() {
     return;
   }
   await api(path + "flows/" + r.params.fid, "PUT", payload());
+  mediaRevision.value++;
   app.notice = "Сценарий сохранён";
 }
 async function test() {
@@ -242,15 +245,6 @@ function addButton() {
       customId: "button" + (d.buttons.length + 1),
       style: "primary",
     });
-}
-async function upload(e: Event) {
-  if (practice) return;
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  const b = new FormData();
-  b.set("file", file);
-  const out = await api(path + "images", "POST", b);
-  node.value!.data.config.embed.image = out.url;
 }
 </script>
 <template>
@@ -507,7 +501,8 @@ async function upload(e: Event) {
               <option v-for="v in vars">{{ v }}</option>
             </select></label
           >
-          <template v-if="node.data.kind === 'SEND_MESSAGE'"
+          <template
+            v-if="['SEND_MESSAGE', 'EDIT_MESSAGE'].includes(node.data.kind)"
             ><label
               v-if="
                 node.data.config.mode === 'channel' &&
@@ -553,12 +548,14 @@ async function upload(e: Event) {
               ><label
                 >{{ tr("Изображение URL")
                 }}<input v-model="node.data.config.embed.image" /></label
-              ><label v-if="!practice"
-                >{{ tr("Загрузить изображение")
-                }}<input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  @change="go(() => upload($event))" /></label
+              ><MediaGallery
+                v-if="!practice"
+                :key="node.id"
+                :base="path"
+                compact
+                :revision="mediaRevision"
+                v-model="node.data.config.embed.image"
+              />
               ><label v-if="!practice"
                 >{{ tr("Имя шаблона Embed")
                 }}<input v-model="embedName" /></label
@@ -569,9 +566,13 @@ async function upload(e: Event) {
                     await api(path + 'embeds', 'POST', {
                       name: embedName,
                       embedData: node!.data.config.embed,
-                      componentsData: node!.data.config.buttons || [],
+                      componentsData:
+                        node!.data.kind === 'SEND_MESSAGE'
+                          ? node!.data.config.buttons || []
+                          : [],
                     });
                     savedEmbeds = await api(path + 'embeds');
+                    mediaRevision++;
                     app.notice = 'Embed сохранён';
                   })
                 "
@@ -590,9 +591,10 @@ async function upload(e: Event) {
                       node.data.config.embed = JSON.parse(
                         JSON.stringify(a.embedData),
                       );
-                      node.data.config.buttons = JSON.parse(
-                        JSON.stringify(a.componentsData),
-                      );
+                      if (node.data.kind === 'SEND_MESSAGE')
+                        node.data.config.buttons = JSON.parse(
+                          JSON.stringify(a.componentsData),
+                        );
                     }
                   }
                 "
@@ -603,16 +605,21 @@ async function upload(e: Event) {
                 </option>
               </select></label
             >
-            <button @click="addButton">{{ tr("Добавить кнопку") }}</button>
-            <div v-for="(b, i) in node.data.config.buttons" class="stack">
-              <label>{{ tr("Текст кнопки") }}<input v-model="b.label" /></label
-              ><label>Custom ID<input v-model="b.customId" /></label
-              ><button @click="node.data.config.buttons.splice(i, 1)">
-                {{ tr("Убрать кнопку") }}
-              </button>
+            <button v-if="node.data.kind === 'SEND_MESSAGE'" @click="addButton">
+              {{ tr("Добавить кнопку") }}
+            </button>
+            <div v-if="node.data.kind === 'SEND_MESSAGE'" class="stack">
+              <div v-for="(b, i) in node.data.config.buttons" class="stack">
+                <label
+                  >{{ tr("Текст кнопки") }}<input v-model="b.label" /></label
+                ><label>Custom ID<input v-model="b.customId" /></label
+                ><button @click="node.data.config.buttons.splice(i, 1)">
+                  {{ tr("Убрать кнопку") }}
+                </button>
+              </div>
             </div>
             <div class="preview">
-              <small>DISCORD PREVIEW</small>
+              <small>{{ tr("ПРЕДПРОСМОТР DISCORD") }}</small>
               <p>{{ node.data.config.text }}</p>
               <strong>{{ node.data.config.embed?.title }}</strong>
               <p>{{ node.data.config.embed?.description }}</p>

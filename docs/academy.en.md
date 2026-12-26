@@ -52,3 +52,8 @@ In your test Discord server, run `/ticket` and click the create-ticket button. C
 Before enabling a practice command, check its name. If `/hello` already exists, use a unique test name, e.g. `hello-training`. Click the disabled switch in **Flows**, invoke the command belonging to this bot, then open **Run log**. Expand the execution to inspect its blocks (`success`, `skipped`, or `error`). Disable it again after your test.
 
 In **Overview**, check bot connectivity, the selected server, channel permissions and role order. `gateway.ready` indicates a gateway connection; `flow.run` with `success` indicates a completed live invocation. Neither proves which message or permission any particular member saw. Older global commands are unrelated to the workshop and are not deleted by it. Never paste your token or Client Secret into chat.
+
+
+## Pictures in Embed (1.1.1)
+
+Open **Templates → Server media library** and upload an image. In a saved flow's Message or Edit message block, choose **Configure Embed → Uploaded images**, select a thumbnail (or upload a new file), and save the flow. The catalog displays file count, storage use and the saved flow/template names referring to each image. Deleting a used image after confirmation breaks its links. Bulk cleanup excludes literal references in saved flows and templates on this server, but cannot detect unsaved edits, dynamically generated links or use outside this server; review before deleting. Legacy image URLs remain available but are not listed. Public image links are required for Discord's fetcher, so do not upload private material. The practice editor never requests the library.

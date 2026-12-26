@@ -144,6 +144,11 @@ const { chromium } = require("playwright"),
     await p.getByRole("button", { name: "Отметить как пройденный" }).click();
     await p.reload();
     await p.getByRole("button", { name: "Урок пройден" }).waitFor();
+    const practiceMedia = [];
+    const mediaMonitor = (req) => {
+      if (/\/images(?:\?|\/|$)/.test(req.url())) practiceMedia.push(req.url());
+    };
+    p.on("request", mediaMonitor);
     await p.getByRole("link", { name: "Открыть тренажёр" }).click();
     await p
       .getByLabel("Текст сообщения", { exact: true })
@@ -175,6 +180,12 @@ const { chromium } = require("playwright"),
       await trace.getByText(new RegExp("CONDITION.*" + branch)).waitFor();
       a.equal(await trace.locator("code").count(), 3);
     }
+    a.deepEqual(
+      practiceMedia,
+      [],
+      "Practice must not list, upload or delete real images",
+    );
+    p.off("request", mediaMonitor);
     a.deepEqual(await list("flows"), before);
     a.equal((await list("logs")).length, 0);
     a.equal(writes.length, 3);
@@ -343,6 +354,200 @@ const { chromium } = require("playwright"),
     await p.getByText("Meet Мир 👋 Sample", { exact: true }).waitFor();
     console.log(
       "PASS locales: pre-login persisted, setup in English, localized failure in both languages; 6 areas and 3 lessons × 2 locales × 2 widths × 2 themes; English practice; unchanged user data and guild language",
+    );
+    // Actual catalog upload + selection in the production editor, in both languages and sizes.
+    const mediaFixture = await require("sharp")({
+      create: { width: 64, height: 48, channels: 3, background: "#2872d9" },
+    })
+      .png()
+      .toBuffer();
+    const mediaUpload = async (gallery, expected) => {
+      await gallery
+        .locator("input[type=file]")
+        .setInputFiles({
+          name: "fixture.png",
+          mimeType: "image/png",
+          buffer: mediaFixture,
+        });
+      await p.waitForFunction(
+        (n) => document.querySelectorAll(".media-tile").length === n,
+        expected,
+      );
+      await gallery
+        .locator(".media-tile")
+        .first()
+        .locator("img")
+        .scrollIntoViewIfNeeded();
+      await p.waitForFunction(() =>
+        [...document.querySelectorAll(".media-tile img")].some(
+          (im) => im.complete && im.naturalWidth === 64,
+        ),
+      );
+    };
+    const catalog = () => p.locator(".media-catalog"),
+      compact = () => p.locator(".media-compact");
+    const showEmbed = async (kind = "SEND_MESSAGE") => {
+      const node = p
+        .locator(".vue-flow__node")
+        .filter({ hasText: kind })
+        .first();
+      await node.scrollIntoViewIfNeeded();
+      await node.click();
+      const settings = p.getByRole("button", { name: en["Настроить Embed"] });
+      await settings.click();
+      await compact().waitFor();
+    };
+    // Finish the final lesson without changing real media.
+    await p.getByRole("link", { name: en["Шаблоны"], exact: true }).click();
+    await catalog().waitFor();
+    await catalog()
+      .getByText(en["Изображений пока нет. Загрузите первое."], { exact: true })
+      .waitFor();
+    await mediaUpload(catalog(), 1);
+    // Ensure an actual clipboard write on a secure loopback origin.
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin,
+    });
+    const usedUrl = await catalog().locator(".media-url").first().inputValue();
+    await catalog().getByRole("button", { name: en["Копировать URL"] }).click();
+    await p.getByText(en["URL скопирован"], { exact: true }).waitFor();
+    a.equal(await p.evaluate(() => navigator.clipboard.readText()), usedUrl);
+    await p.getByRole("link", { name: en["Сценарии"], exact: true }).click();
+    await p.getByRole("button", { name: en["Создать сценарий"] }).click();
+    await showEmbed();
+    await compact().locator(".media-pick").first().click();
+    a.equal(
+      await compact()
+        .locator(".media-pick")
+        .first()
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    const selectedUrl = new URL(usedUrl).pathname;
+    a.equal(
+      await p.getByLabel(en["Изображение URL"], { exact: true }).inputValue(),
+      selectedUrl,
+    );
+    const editorUrl = p.url();
+    await p.getByRole("button", { name: en["Сохранить"], exact: true }).click();
+    await p.getByText(en["Сценарий сохранён"], { exact: true }).waitFor();
+    await compact().getByText(en["Используется"], { exact: true }).waitFor();
+    for (const lang of ["en", "ru"]) {
+      const t = (ru) => (lang === "en" ? en[ru] : ru);
+      await switchLanguage(lang);
+      for (const width of [1440, 375])
+        for (const theme of ["light", "dark"]) {
+          await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+          await p.getByLabel(t("Тема"), { exact: true }).selectOption(theme);
+          await compact()
+            .getByRole("heading", { name: t("Загруженные изображения") })
+            .waitFor();
+          await compact()
+            .getByText(t("Используется"), { exact: true })
+            .waitFor();
+          a.equal(
+            await compact()
+              .locator(".media-pick")
+              .first()
+              .getAttribute("aria-pressed"),
+            "true",
+          );
+          a.ok(
+            await p.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "editor media overflow " + lang + width + theme,
+          );
+          await p
+            .getByRole("link", { name: t("Шаблоны"), exact: true })
+            .click();
+          await catalog()
+            .getByRole("heading", { name: t("Медиа-каталог сервера") })
+            .waitFor();
+          await catalog()
+            .getByText(t("Используется"), { exact: true })
+            .waitFor();
+          a.ok(
+            await p.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "catalog media overflow " + lang + width + theme,
+          );
+          await p.goto(editorUrl);
+          await compact().locator(".media-tile").waitFor();
+        }
+    }
+    await switchLanguage("en");
+    await p.setViewportSize({ width: 375, height: 812 });
+    await mediaUpload(compact(), 2); // upload selects the new, unused entry
+    const picked = compact().locator(".media-pick[aria-pressed=true]");
+    await picked.waitFor();
+    a.equal(
+      await compact()
+        .locator(".media-tile.selected")
+        .getByText("Unused", { exact: true })
+        .count(),
+      1,
+    );
+    // Delete selected image from compact gallery; selection must be cleared.
+    p.once("dialog", (d) => d.accept());
+    await compact().locator(".media-tile.selected .media-delete").click();
+    await p.waitForFunction(
+      () => document.querySelectorAll(".media-tile").length === 1,
+    );
+    a.equal(
+      await p.getByLabel(en["Изображение URL"], { exact: true }).inputValue(),
+      "",
+    );
+    await compact().locator(".media-pick").first().click();
+    let usedWarning = "";
+    p.once("dialog", (d) => {
+      usedWarning = d.message();
+      return d.dismiss();
+    });
+    await compact().locator(".media-delete").first().click();
+    a.match(usedWarning, /Deleting will break the image/);
+    a.match(usedWarning, /New flow/);
+    a.equal(await compact().locator(".media-tile").count(), 1);
+    // EDIT_MESSAGE exposes the same gallery, but no unsupported message components.
+    await p
+      .getByRole("button", { name: en["Изменить сообщение"], exact: true })
+      .click();
+    await p
+      .getByRole("button", { name: en["Настроить Embed"], exact: true })
+      .click();
+    await compact().locator(".media-pick").first().click();
+    a.equal(
+      await p.getByLabel(en["Изображение URL"], { exact: true }).inputValue(),
+      selectedUrl,
+    );
+    a.equal(
+      await p
+        .getByRole("button", { name: en["Добавить кнопку"], exact: true })
+        .count(),
+      0,
+    );
+    // Restore the saved flow, use bulk cleanup on the catalog, and confirm deletion of a used file.
+    await p.getByRole("link", { name: en["Шаблоны"], exact: true }).click();
+    await catalog().getByText("In use", { exact: true }).waitFor();
+    await mediaUpload(catalog(), 2);
+    p.once("dialog", (d) => d.accept());
+    await catalog()
+      .getByRole("button", { name: /Delete unused/ })
+      .click();
+    await p.waitForFunction(
+      () => document.querySelectorAll(".media-tile").length === 1,
+    );
+    a.equal(await catalog().getByText("In use", { exact: true }).count(), 1);
+    p.once("dialog", (d) => d.accept());
+    await catalog()
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
+    await catalog()
+      .getByText(en["Изображений пока нет. Загрузите первое."], { exact: true })
+      .waitFor();
+    console.log(
+      "PASS media UI: real upload / copy / reuse / mark used / select / delete and clear / cancel used confirmation / EDIT_MESSAGE / cleanup; RU+EN × widths × themes; practice no image requests",
     );
     a.deepEqual(errors, []);
     console.log(

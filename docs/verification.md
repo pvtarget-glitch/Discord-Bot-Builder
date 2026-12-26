@@ -1,5 +1,9 @@
 # Verification
 
+## v1.1.1: server media library
+
+Test fixtures verify real WebP conversion and file serving with both guild-scoped and legacy URLs; exact reference tracking in saved flow graphs and templates, exclusion of other guilds and lookalike filenames, unauthorized requests, guarded deletion after stale usage, URL traversal, links/directories, cleanup and concurrent save/cleanup. Fixtures for API and browser use separate data directories. Chromium exercises the actual catalog and SEND_MESSAGE / EDIT_MESSAGE inspectors, selection and use badges, clipboard, deletion confirmation/cancellation and clearing the selected URL, bulk cleanup, plus both languages/themes and mobile/desktop. No practice exercise calls the images API. No real Discord server is required for these checks.
+
 ## v1.1.0: learning studio and RU/EN dashboard
 
 Chromium changes language before sign-in, reloads, handles a rejected setup code in both languages and completes the English wizard. After OAuth it visits all six guild areas and three lessons in each language, viewport and theme; edits and checks previews without rewriting mixed-language text. A separate API test changes the guild language, installs an English ticket template and switches back, checking stored text is unchanged. The locale coverage test verifies static UI copy, placeholders and preset action/permission parity.
