@@ -11,16 +11,29 @@ import {
 } from "./model";
 import { condition, render, math } from "./values";
 import { httpNode } from "./http";
-import { audit } from "../security";
+import { audit, safeExecutionError } from "../security";
+import { bounded } from "./deadline";
 import { wiredMessage } from "../discord/components";
 export const redis = new Redis(
   process.env.REDIS_URL || "redis://127.0.0.1:6379",
-  { lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 0 },
+  { lazyConnect: true, enableOfflineQueue: false, maxRetriesPerRequest: 0, connectTimeout: 2500, commandTimeout: 2000 },
 );
 redis.on("error", () => {});
 const buckets = new Map<string, { n: number; end: number }>();
 export async function throttle(key: string, n: number, ms: number) {
+  // Maintain the local limit even while Redis is healthy: a transition to or
+  // from Redis must not reset a cooldown or re-run a cron minute.
   const now = Date.now();
+  let b = buckets.get(key);
+  if (!b || b.end <= now) {
+    if (buckets.size >= 16000) {
+      for (const [k,v] of buckets) if (v.end <= now) buckets.delete(k);
+      if (buckets.size >= 16000) return false;
+    }
+    b = {n:0,end:now+ms};
+    buckets.set(key,b);
+  }
+  if (++b.n > n) return false;
   if (redis.status === "ready")
     try {
       return (
@@ -34,19 +47,11 @@ export async function throttle(key: string, n: number, ms: number) {
         ) <= n
       );
     } catch {}
-  let b = buckets.get(key);
-  if (!b || b.end <= now) {
-    if (buckets.size > 16000) {
-      for (const [k, v] of buckets) if (v.end <= now) buckets.delete(k);
-      if (buckets.size > 16000) return false;
-    }
-    b = { n: 0, end: now + ms };
-    buckets.set(key, b);
-  }
-  return ++b.n <= n;
+  return true;
 }
 export type Adapter = (type: string, data: Dict, ctx: Dict) => Promise<unknown>;
 const active = new Map<string, number>();
+let totalActive = 0;
 const permitted = (flow: Dict, input: Dict) =>
   !input.user?.bot &&
   (!flow.allowedRoleIds?.length ||
@@ -84,12 +89,14 @@ export async function runFlow(
     held = false;
   try {
     if (!guildId) throw Error("Missing guild");
+    if (!dry && flow.guildId && flow.guildId !== guildId) throw Error("Permission denied");
     if (!dry) {
-      if (!(await allowedRun(flow, input)) || (active.get(runkey) || 0) >= 24) {
+      if (!(await allowedRun(flow, input)) || (active.get(runkey) || 0) >= 24 || totalActive >= 128) {
         status = "skipped";
         return { status, trace, errorMessage };
       }
       active.set(runkey, (active.get(runkey) || 0) + 1);
+      totalActive++;
       held = true;
     }
     const c: Dict = {
@@ -234,7 +241,11 @@ export async function runFlow(
             if (d.scope === "guild" || target === userId)
               c.var[d.scope][d.key] = output;
           } else if (n.type === "DELAY") {
-            if (!dry) await new Promise((r) => setTimeout(r, d.seconds * 1000));
+            if (!dry) {
+              const duration = Number(d.seconds) * 1000;
+              if (duration > 14 * 60 * 1000 - (Date.now() - start)) throw Error("Execution step limit reached");
+              await new Promise((r) => setTimeout(r, duration));
+            }
             else step.simulated = true;
           } else if (n.type === "HTTP_REQUEST") {
             if (dry) {
@@ -251,13 +262,13 @@ export async function runFlow(
               }
               output = {};
             } else
-              output = await act(
+              output = await bounded(act(
                 n.type,
                 n.type === "SEND_MESSAGE"
                   ? wiredMessage(guildId, current, nodeId, n, d)
                   : d,
                 c,
-              );
+              ), Math.max(1, Math.min(20_000, 14 * 60 * 1000 - (Date.now()-start))), "Discord action timed out");
           }
           c.steps[nodeId] = { data: output ?? {} };
           step.status = "ok";
@@ -275,22 +286,17 @@ export async function runFlow(
     );
   } catch (e) {
     status = "error";
-    errorMessage =
-      e instanceof Error &&
-      /^(Invalid |Missing |Graph |Unknown |A modal|HTTP |Outbound |Role |Ticket |Channel |Permission |Expected |Variable |Execution |Discord |Interaction |Recursive or deep flow call)/.test(
-        e.message,
-      )
-        ? e.message.slice(0, 160)
-        : "Operation could not be completed";
+    errorMessage = safeExecutionError(e);
     if (trace.length) trace[trace.length - 1].status = "error";
   } finally {
     if (held) {
+      totalActive--;
       const v = (active.get(runkey) || 1) - 1;
       if (v) active.set(runkey, v);
       else active.delete(runkey);
     }
     if (!dry && guildId) {
-      await db.transaction(async (em) => {
+      try { await db.transaction(async (em) => {
         await em.insert("execution_logs", {
           guildId,
           flowId: flow.id,
@@ -308,6 +314,8 @@ export async function runFlow(
           );
       });
       audit("flow.run", { flow: flow.id, status });
+      } catch { audit("flow.log.failed"); }
+
     }
   }
   return { status, trace, errorMessage };

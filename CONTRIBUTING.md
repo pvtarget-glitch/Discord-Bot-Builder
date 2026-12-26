@@ -23,3 +23,8 @@ To use an existing local Chromium set CHROMIUM_PATH. Tests exercise real SQL/mig
 5. Back up, restart, sign in again and verify the same flow, ID and variables. Restore only to a separate private installation.
 
 Do not commit .env files, state directories, uploads, bot tokens or guild exports with private IDs. Favor a small pull request with a failing regression test followed by the fix.
+
+
+## Recovery and maintenance changes
+
+Read [deployment and recovery](docs/deployment.md) before changing Docker or persistence. In CI, `test/recovery-compose.sh` exercises the backup and restore entrypoints against synthetic data in the disposable Compose project (it intentionally refuses non-CI execution). Test archive validation independently with `python3 test/recovery-unit.py`. Check the production dependency audit with `npm audit --omit=dev --audit-level=high`. Keep source, docs and RU/EN strings synchronized. Security reports belong in a private channel, as explained in [SECURITY.md](SECURITY.md).

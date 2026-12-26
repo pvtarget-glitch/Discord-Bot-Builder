@@ -9,3 +9,10 @@ logs/
 uploads/
 coverage/
 *.log
+
+.maintenance.lock
+*.backup.tar.gz
+*.backup.sha256
+backups/
+__pycache__/
+*.pyc

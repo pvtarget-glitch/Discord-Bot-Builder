@@ -10,6 +10,7 @@ import {
   Query,
   Req,
   NotFoundException,
+  ServiceUnavailableException,
   UseInterceptors,
   UploadedFile,
 } from "@nestjs/common";
@@ -18,8 +19,8 @@ import type { Request } from "express";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { checkFlowLinks, summary } from "./flow-links";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import { user } from "./auth";
 import { db, repo } from "../database/store";
@@ -45,6 +46,7 @@ async function grant(req: Request, g: string, admin = false) {
     throw new NotFoundException("Guild not connected");
   return { uid, role };
 }
+let imageSlots = 0;
 const uuid = (s: string) =>
   check(
     /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(s),
@@ -424,16 +426,16 @@ export class GuildApi {
       ).ownerDiscordIds.includes(uid)
     )
       denied();
-    const p = path.join(logs, "builder.log"),
-      size = (await stat(p).catch(() => null))?.size;
-    if (!size) return { text: "" };
-    let t = "";
-    for await (const chunk of createReadStream(p, {
-      start: Math.max(0, size - 32768),
-      end: size - 1,
-    }))
-      t += chunk;
-    return { text: t };
+    const file = await open(path.join(logs,"builder.log"), constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK).catch(()=>null);
+    if (!file) return {text:""};
+    try {
+      const info=await file.stat();
+      const size=info.isFile()&&info.nlink===1?info.size:0;
+      if (!size) return {text:""};
+      let text="";
+      for await (const chunk of file.createReadStream({start: Math.max(0,size-32768),end:size-1,autoClose:false})) text+=chunk;
+      return {text};
+    } finally { await file.close(); }
   }
   @Get("guild/:g/embeds") async embeds(
     @Req() r: Request,
@@ -496,6 +498,9 @@ export class GuildApi {
     await grant(r, g);
     check(f?.buffer, "Choose an image");
     check(await throttle("image:" + g, 10, 60000), "Upload limit reached");
+    if (imageSlots >= 4) throw new ServiceUnavailableException("Image processing busy");
+    imageSlots++;
+    try {
     const im = sharp(f.buffer, { limitInputPixels: 16000000, failOn: "error" });
     const meta = await im.metadata().catch(() => null);
     check(
@@ -514,6 +519,7 @@ export class GuildApi {
       .toBuffer()
       .catch(() => null);
     check(buffer, "Invalid image");
-    return lockedMedia(g, () => storeImage(g, buffer));
+    return await lockedMedia(g, () => storeImage(g, buffer));
+    } finally { imageSlots--; }
   }
 }

@@ -32,6 +32,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+      - run: python3 test/recovery-unit.py
       - run: psql -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE builder_browser'
       - run: npx playwright install --with-deps chromium
       - run: sh scripts/test-stack.sh
@@ -41,8 +43,7 @@ jobs:
           path: .baseline-111
       - name: Verify upgrade from pinned v1.1.1
         run: |
-          ln -s "$PWD/node_modules" .baseline-111/node_modules
-          (cd .baseline-111 && ../node_modules/.bin/tsc)
+          (cd .baseline-111 && npm ci && ./node_modules/.bin/tsc)
           psql -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE builder_upgrade'
           BASELINE_DIR="$PWD/.baseline-111" BUILDER_UPGRADE_DB=builder_upgrade node test/upgrade.cjs
   compose:
@@ -65,6 +66,8 @@ jobs:
           for i in $(seq 1 40); do curl -fsS http://localhost:3000/api/health >/dev/null && break; sleep 2; done
           test "$hash" = "$(docker compose exec -T bot sha256sum state/app-key)"
           curl -fsS http://localhost:3000/api/status | jq -e '.setupCompleted == false'
+      - name: Verify private backup and restore on fresh volumes
+        run: sh test/recovery-compose.sh
       - if: failure()
         run: docker compose logs --tail=80
       - if: always()

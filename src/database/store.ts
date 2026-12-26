@@ -102,6 +102,7 @@ export const db = new DataSource({
     (process.env.PGPASSWORD_FILE
       ? readFileSync(process.env.PGPASSWORD_FILE, "utf8").trim()
       : undefined),
+  extra: { connectionTimeoutMillis: 5000, statement_timeout: 15000, idle_in_transaction_session_timeout: 20000 },
   synchronize: false,
   migrationsRun: true,
   entities: Object.values(tables),

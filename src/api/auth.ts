@@ -62,13 +62,21 @@ async function external(p: string, options: RequestInit) {
   }).catch(() => {
     throw new ServiceUnavailableException("Discord did not respond");
   });
-  if (!r.ok)
+  if (!r.ok) {
+    await r.body?.cancel().catch(() => {});
     throw new ForbiddenException(
       r.status === 429
         ? "Discord rate limit; retry later"
         : "Discord rejected credentials",
     );
-  return r.json() as Promise<Record<string, any>>;
+  }
+  try {
+    const data = await r.json();
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw Error();
+    return data as Record<string, any>;
+  } catch {
+    throw new ServiceUnavailableException("Discord returned invalid data");
+  }
 }
 async function inspect(token: string) {
   str(token, 250);

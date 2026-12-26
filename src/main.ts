@@ -4,6 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import express from "express";
+import { HttpException, type ExceptionFilter, type ArgumentsHost } from "@nestjs/common";
 import path from "node:path";
 import { db } from "./database/store";
 import { AuthApi } from "./api/auth";
@@ -38,7 +39,7 @@ export async function start() {
     }),
   );
   app.use(cookieParser());
-  app.use(express.json({ limit: "192kb" }));
+
   app.use(
     (
       req: express.Request,
@@ -56,6 +57,37 @@ export async function start() {
       next();
     },
   );
+  app.use(express.json({ limit: "192kb" }));
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err?.type === "entity.parse.failed" || err?.type === "entity.too.large") {
+      const status = err.type === "entity.too.large" ? 413 : 400;
+      return res.status(status).json({message: status === 413 ? "Request too large" : "Invalid JSON request"});
+    }
+    next(err);
+  });
+  app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+    // All parsed JSON is bounded by bytes and shape before recursive consumers.
+    const queue: [unknown, number][] = [[req.body, 0]];
+    let count = 0;
+    while (queue.length) {
+      const [value, depth] = queue.pop()!;
+      if (++count > 30000 || depth > 32) return res.status(400).json({message:"Invalid JSON structure"});
+      if (!value || typeof value !== "object") continue;
+      for (const [k,v] of Object.entries(value)) {
+        if (["__proto__","prototype","constructor"].includes(k)) return res.status(400).json({message:"Invalid JSON structure"});
+        queue.push([v, depth + 1]);
+      }
+    }
+    next();
+  });
+  app.useGlobalFilters({catch(err: unknown, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<express.Response>();
+    if (res.headersSent) return;
+    if (err instanceof HttpException && err.getStatus() < 500) return res.status(err.getStatus()).json(typeof err.getResponse() === "string" ? {message:err.getResponse()} : err.getResponse());
+    const status = err instanceof HttpException ? err.getStatus() : 500;
+    audit("request.failed", {status});
+    return res.status(status).json({message: status===503 ? "Service temporarily unavailable" : "Operation could not be completed"});
+  }} satisfies ExceptionFilter);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -113,8 +145,17 @@ export async function start() {
 if (require.main === module)
   start()
     .then((close) => {
-      process.once("SIGTERM", () => void close());
-      process.once("SIGINT", () => void close());
+      let closing = false;
+      const shutdown = () => {
+        if (closing) return;
+        closing = true;
+        void close().catch(() => {
+          audit("server.shutdown.failed");
+          process.exitCode = 1;
+        });
+      };
+      process.once("SIGTERM", shutdown);
+      process.once("SIGINT", shutdown);
     })
     .catch(() => {
       Logger.error(
