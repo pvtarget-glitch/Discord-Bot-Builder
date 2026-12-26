@@ -4,7 +4,20 @@ Create, test and operate your own Discord automations without writing a bot proc
 
 **Self-hosted · Node.js 22 · NestJS 11 / Necord / discord.js 14 · PostgreSQL 16 · Redis 7 · Vue 3 / Vue Flow · MIT**
 
-[English quick start](docs/quickstart.en.md) · [Русский быстрый старт](docs/quickstart.ru.md) · [Deployment and backup](docs/deployment.md) · [Security](SECURITY.md) · [Verification](docs/verification.md)
+[Latest release](https://github.com/pvtarget-glitch/Discord-Bot-Builder/releases/latest) · [English quick start](docs/quickstart.en.md) · [Русский быстрый старт](docs/quickstart.ru.md) · [Deployment and backup](docs/deployment.md) · [Security](SECURITY.md) · [Verification](docs/verification.md)
+
+## Screenshots
+
+**Visual workflow editor** — build a slash command, connect true/false branches, and configure each block in its inspector.
+
+[![Visual editor showing an event check-in workflow with a condition and two message branches](docs/screenshots/workflow-editor.webp)](docs/screenshots/workflow-editor.webp)
+
+| Guided Academy | Template gallery (dark mode) |
+| --- | --- |
+| [![Academy showing the interactive menu lesson and progress through all five lessons](docs/screenshots/academy.webp)](docs/screenshots/academy.webp) | [![Template gallery in dark mode with ready-made workflows, role and channel mapping, and the media library](docs/screenshots/template-gallery-dark.webp)](docs/screenshots/template-gallery-dark.webp) |
+| Learn by doing with five lessons and a safe practice editor. | Configure templates using your own server's roles and channels. |
+
+*Actual v1.2.4 application screens captured from an isolated test fixture with synthetic demo data. Click any screenshot for the full-size view.*
 
 ## Features
 
