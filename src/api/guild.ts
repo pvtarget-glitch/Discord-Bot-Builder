@@ -145,7 +145,7 @@ export class GuildApi {
     const { uid } = await grant(r, g);
     const f = normalizeFlow(b);
     const s = await repo("flow").save({ ...f, guildId: g, createdById: uid });
-    if (f.triggerType === "SLASH_COMMAND") syncCommands(g);
+    if (f.enabled && f.triggerType === "SLASH_COMMAND") syncCommands(g);
     return s;
   }
   @Put("guild/:g/flows/:k") async update(
@@ -162,8 +162,8 @@ export class GuildApi {
       { ...v, updatedAt: new Date() },
     );
     if (
-      old.triggerType === "SLASH_COMMAND" ||
-      v.triggerType === "SLASH_COMMAND"
+      (old.enabled && old.triggerType === "SLASH_COMMAND") ||
+      (v.enabled && v.triggerType === "SLASH_COMMAND")
     )
       syncCommands(g);
     return findFlow(g, k);
@@ -201,7 +201,7 @@ export class GuildApi {
     await grant(r, g);
     const f = await findFlow(g, k);
     await repo("flow").delete({ id: k, guildId: g });
-    if (f.triggerType === "SLASH_COMMAND") syncCommands(g);
+    if (f.enabled && f.triggerType === "SLASH_COMMAND") syncCommands(g);
     return { ok: true };
   }
   @Post("guild/:g/dry-run") async dry(

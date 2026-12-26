@@ -2,7 +2,7 @@
 import TriggerForm from "./TriggerForm.vue";
 import ComponentForm from "./ComponentForm.vue";
 import { ref, computed, onMounted, nextTick } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   VueFlow,
   Handle,
@@ -21,9 +21,13 @@ import "@vue-flow/core/dist/theme-default.css";
 import "@vue-flow/controls/dist/style.css";
 import "@vue-flow/minimap/dist/style.css";
 import { api, cleanFlow, useApp, type D } from "./lib";
+import { exercise, isPractice, lessons } from "./lessons";
 import { defaults, labels, vars, triggerDefs } from "./blocks";
 const app = useApp(),
   r = useRoute(),
+  router = useRouter(),
+  practice = isPractice(r.params.exercise) ? r.params.exercise : null,
+  lesson = lessons.find((l) => l.key === practice),
   path = "guild/" + r.params.gid + "/",
   f = ref<D | null>(null),
   nodes = ref<any[]>([]),
@@ -31,6 +35,7 @@ const app = useApp(),
   selected = ref(""),
   selectedEdge = ref(""),
   trace = ref<D | null>(null),
+  tracePanel = ref<HTMLElement | null>(null),
   samples = ref('{"args":{"value":"yes"}}'),
   adv = ref(""),
   trig = ref(""),
@@ -56,7 +61,9 @@ async function go(fn: () => Promise<unknown>) {
 }
 onMounted(() =>
   go(async () => {
-    const x = await api(path + "flows/" + r.params.fid);
+    const x = practice
+      ? exercise(practice)
+      : await api(path + "flows/" + r.params.fid);
     f.value = x;
     nodes.value = x.flowGraph.nodes.map((n: D) => ({
       ...n,
@@ -74,7 +81,7 @@ onMounted(() =>
       nodes.value.find((n) => n.data.kind !== "TRIGGER")?.id ||
         nodes.value[0].id,
     );
-    savedEmbeds.value = await api(path + "embeds");
+    if (!practice) savedEmbeds.value = await api(path + "embeds");
     await nextTick();
     await fitView();
   }),
@@ -188,6 +195,15 @@ function payload() {
   };
 }
 async function save() {
+  if (practice) {
+    const draft = await api(path + "flows", "POST", {
+      ...payload(),
+      enabled: false,
+    });
+    await router.replace("/guild/" + r.params.gid + "/flows/" + draft.id);
+    app.notice = "Сохранён выключенный черновик. В Discord он не запущен.";
+    return;
+  }
   await api(path + "flows/" + r.params.fid, "PUT", payload());
   app.notice = "Сценарий сохранён";
 }
@@ -196,6 +212,10 @@ async function test() {
     flow: payload(),
     sample: JSON.parse(samples.value),
   });
+  if (practice) {
+    await nextTick();
+    tracePanel.value?.focus();
+  }
 }
 function insertVar() {
   if (!node.value || !varSel.value) return;
@@ -215,6 +235,7 @@ function addButton() {
     });
 }
 async function upload(e: Event) {
+  if (practice) return;
   const file = (e.target as HTMLInputElement).files?.[0];
   if (!file) return;
   const b = new FormData();
@@ -227,17 +248,55 @@ async function upload(e: Event) {
   <template v-if="f"
     ><div class="row heading">
       <div>
-        <p class="kicker">ВИЗУАЛЬНЫЙ РЕДАКТОР</p>
+        <p class="kicker">
+          {{ practice ? "УЧЕБНЫЙ ТРЕНАЖЁР" : "ВИЗУАЛЬНЫЙ РЕДАКТОР" }}
+        </p>
         <h1>{{ f.name }}</h1>
       </div>
       <div class="actions">
         <button @click="go(test)" :disabled="saving">
           <Play :size="16" /> Тестовый запуск</button
         ><button class="primary" @click="go(save)" :disabled="saving">
-          <Save :size="16" /> Сохранить
+          <Save :size="16" />
+          {{ practice ? "Сохранить как черновик" : "Сохранить" }}
         </button>
       </div>
     </div>
+    <section
+      v-if="lesson"
+      class="card sheet practice-tip"
+      aria-label="Подсказки тренажёра"
+    >
+      <router-link :to="'/guild/' + r.params.gid + '/learn/' + practice"
+        >← Вернуться к уроку</router-link
+      >
+      <h2>{{ lesson.title }}</h2>
+      <p>
+        Это несохранённый пример. Меняйте его свободно: выход сбрасывает
+        изменения. В Discord ничего не отправится.
+      </p>
+      <details>
+        <summary>Показать шаги урока</summary>
+        <ol>
+          <li v-for="[title, note] in lesson.steps" :key="title">
+            <strong>{{ title }}.</strong> {{ note }}
+          </li>
+        </ol>
+      </details>
+      <div v-if="practice === 'branch'" class="actions">
+        <strong>Проверить ветку:</strong
+        ><button
+          v-for="v in ['yes', 'no']"
+          :aria-pressed="JSON.stringify({ args: { value: v } }) === samples"
+          @click="
+            samples = JSON.stringify({ args: { value: v } });
+            trace = null;
+          "
+        >
+          Подставить {{ v }}
+        </button>
+      </div>
+    </section>
     <details>
       <summary>Настройки сценария и триггера</summary>
       <div class="grid">
@@ -257,7 +316,7 @@ async function upload(e: Event) {
             max="86400" /></label
         ><label>Роли доступа (ID, через запятую)<input v-model="rs" /></label
         ><label>Описание<input v-model="f.description" /></label
-        ><label class="inline"
+        ><label class="inline" v-if="!practice"
           ><input type="checkbox" v-model="f.enabled" />Включён</label
         ><label class="inline"
           ><input type="checkbox" v-model="f.ephemeralReply" />Эфемерные
@@ -433,13 +492,15 @@ async function upload(e: Event) {
               ><label
                 >Изображение URL<input
                   v-model="node.data.config.embed.image" /></label
-              ><label
+              ><label v-if="!practice"
                 >Загрузить изображение<input
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif"
                   @change="go(() => upload($event))" /></label
-              ><label>Имя шаблона Embed<input v-model="embedName" /></label
+              ><label v-if="!practice"
+                >Имя шаблона Embed<input v-model="embedName" /></label
               ><button
+                v-if="!practice"
                 @click="
                   go(async () => {
                     await api(path + 'embeds', 'POST', {
@@ -533,7 +594,13 @@ async function upload(e: Event) {
       <summary>Тестовые входные данные</summary>
       <textarea v-model="samples" class="mono" />
     </details>
-    <section v-if="trace" class="card">
+    <section
+      v-if="trace"
+      class="card"
+      ref="tracePanel"
+      tabindex="-1"
+      aria-live="polite"
+    >
       <h2>Трассировка · {{ trace.status }}</h2>
       <p>{{ trace.errorMessage }}</p>
       <div v-for="s in trace.trace">

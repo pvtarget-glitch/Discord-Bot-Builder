@@ -200,6 +200,30 @@ test(
       await new Promise((resolve) => setTimeout(resolve, 2400));
       a.equal(sync.length, 2);
       a.ok(!sync[1].body.some((c) => c.name === "count"));
+      const silent = await call(path + "flows", "POST", {
+        ...flow,
+        enabled: false,
+      });
+      a.equal(silent[0].status, 201);
+      a.equal(
+        (
+          await call(path + "flows/" + silent[1].id, "PUT", {
+            ...flow,
+            enabled: false,
+          })
+        )[0].status,
+        200,
+      );
+      a.equal(
+        (await call(path + "flows/" + silent[1].id, "DELETE"))[0].status,
+        200,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 2400));
+      a.equal(
+        sync.length,
+        2,
+        "draft-only operations must not call Discord command registration",
+      );
       gateway.client = undefined;
       const bin = await require("sharp")({
           create: { width: 8, height: 6, channels: 3, background: "red" },

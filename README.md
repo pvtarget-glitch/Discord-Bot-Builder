@@ -4,7 +4,7 @@ Create a bot for your own Discord server without writing a bot process. Connect 
 
 **Self-hosted · Node.js 22 · NestJS 10 + Necord / discord.js 14 · PostgreSQL 16 · Redis 7 · Vue 3 + Vue Flow · MIT**
 
-[Инструкция на русском](docs/quickstart.ru.md) · [Verification report](docs/verification.md)
+[Инструкция на русском](docs/quickstart.ru.md) · [Мастерская сценариев: примеры](docs/academy.ru.md) · [Verification report](docs/verification.md)
 
 ## Start locally
 
@@ -17,6 +17,10 @@ Requires Docker Engine and the Compose v2 plugin, and your own application in th
 5. Invite the bot with the wizard’s URL. Select starter packs and finish setup. Sign in with Discord, open your guild, and go to **Шаблоны** to map channels and roles before installing the selected packs. The gallery never guesses a role or creates production automations silently.
 
 The app starts the gateway without restarting the web process. The setup API returns **403 after completion**, even if you still know the code. A server appears after Discord reports the installed bot; refresh the overview after an invitation. If OAuth sign-in succeeds but the guild list is empty, check the selected user, Manage Server permission, editor roles and the bot’s current guilds.
+
+## Learn in the dashboard (v1.1.0)
+
+Open your guild → **Обучение** or choose **Начать обучение** on the overview. Try a personal greeting, compare both branches of a parameterized slash command, and learn how to install a ticket pack. The first two lessons use the real editor and server-side dry run. Playing, editing and leaving the exercise does not create or enable a flow. Only **Сохранить как черновик** saves a new disabled draft. See the [illustrated-by-example guide](docs/academy.ru.md).
 
 ## First flow in two minutes
 

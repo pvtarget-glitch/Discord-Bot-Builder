@@ -5,7 +5,7 @@ import {
   Workflow,
   SunMoon,
   LayoutGrid,
-  Shapes,
+  BookOpen,
   Blocks,
   Database,
   ScrollText,
@@ -71,6 +71,7 @@ watch(
 );
 const nav = [
   ["overview", "Обзор", LayoutGrid],
+  ["learn", "Обучение", BookOpen],
   ["flows", "Сценарии", Workflow],
   ["templates", "Шаблоны", Blocks],
   ["variables", "Переменные", Database],

@@ -78,6 +78,103 @@ const { chromium } = require("playwright"),
         );
         throw e;
       });
+    // Exercise the first-time path without silently installing or activating anything.
+    const writes = [],
+      record = (req) => {
+        if (req.method() !== "GET" && req.url().startsWith(origin + "/api/"))
+          writes.push(new URL(req.url()).pathname);
+      };
+    p.on("request", record);
+    const list = async (name) => {
+      const res = await p.request.get(
+        origin + "/api/guild/" + fx.guild + "/" + name,
+      );
+      a.equal(res.status(), 200);
+      return res.json();
+    };
+    const before = await list("flows");
+    await p.getByRole("link", { name: "Начать обучение" }).click();
+    await p.getByRole("heading", { name: "Обучение", exact: true }).waitFor();
+    for (const width of [1440, 375])
+      for (const theme of ["light", "dark"]) {
+        await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+        await p.getByLabel("Тема", { exact: true }).selectOption(theme);
+        for (const [label, title] of [
+          ["Первая команда", "Поздоровайтесь по имени"],
+          ["Условие и две ветки", "Спросите, кто придёт"],
+          ["Готовый шаблон", "Откройте первый тикет"],
+        ]) {
+          await p
+            .getByRole("navigation", { name: "Уроки конструктора" })
+            .getByRole("link", { name: new RegExp(label) })
+            .click();
+          await p.getByRole("heading", { name: title }).waitFor();
+          a.equal(await p.locator("html").getAttribute("data-theme"), theme);
+          a.ok(
+            await p.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            "lesson overflow " + width + " " + label,
+          );
+        }
+      }
+    await p.getByRole("link", { name: "Перейти в шаблоны" }).click();
+    await p.getByRole("heading", { name: "Галерея шаблонов" }).waitFor();
+    await p.getByRole("link", { name: "Обучение", exact: true }).click();
+    await p.getByRole("button", { name: "Отметить как пройденный" }).click();
+    await p.reload();
+    await p.getByRole("button", { name: "Урок пройден" }).waitFor();
+    await p.getByRole("link", { name: "Открыть тренажёр" }).click();
+    await p
+      .getByLabel("Текст сообщения", { exact: true })
+      .fill("Рады видеть, {{user.username}}!");
+    await p.getByRole("button", { name: "Настроить Embed" }).click();
+    a.equal(await p.locator("input[type=file]").count(), 0);
+    a.equal(
+      await p.getByRole("button", { name: "Сохранить шаблон Embed" }).count(),
+      0,
+    );
+    await p.getByRole("button", { name: "Тестовый запуск" }).click();
+    await p.getByText("Рады видеть, Sample!", { exact: true }).waitFor();
+    await p.getByRole("link", { name: "Вернуться к уроку" }).click();
+    await p
+      .getByRole("navigation", { name: "Уроки конструктора" })
+      .getByRole("link", { name: /Условие и две ветки/ })
+      .click();
+    await p.getByRole("link", { name: "Открыть тренажёр" }).click();
+    for (const [value, result, branch] of [
+      ["yes", "До встречи, Sample!", "true"],
+      ["no", "В другой раз, Sample.", "false"],
+    ]) {
+      await p.getByRole("button", { name: "Подставить " + value }).click();
+      await p.getByRole("button", { name: "Тестовый запуск" }).click();
+      const trace = p
+        .locator("section")
+        .filter({
+          has: p.getByRole("heading", { name: "Трассировка · success" }),
+        });
+      await trace.getByText(result, { exact: true }).waitFor();
+      await trace.getByText(new RegExp("CONDITION.*" + branch)).waitFor();
+      a.equal(await trace.locator("code").count(), 3);
+    }
+    a.deepEqual(await list("flows"), before);
+    a.equal((await list("logs")).length, 0);
+    a.equal(writes.length, 3);
+    a.ok(writes.every((x) => x.endsWith("/dry-run")));
+    await p.getByRole("button", { name: "Сохранить как черновик" }).click();
+    await p.waitForURL(/\/flows\/[0-9a-f-]+$/);
+    const after = await list("flows"),
+      draft = after.find((f) => f.name === "Практика: встреча");
+    a.equal(after.length, before.length + 1);
+    a.equal(draft.enabled, false);
+    a.equal(Number(draft.executionCount), 0);
+    a.equal(writes.length, 4);
+    a.ok(writes[3].endsWith("/flows"));
+    p.off("request", record);
+    await p.setViewportSize({ width: 1440, height: 900 });
+    console.log(
+      "PASS academy: 3 lessons × 2 widths × 2 themes; 3 real dry-runs incl. true/false; preview did not write flows/logs, explicit save created 1 disabled draft",
+    );
     await p.getByRole("link", { name: "Сценарии", exact: true }).click();
     await p.getByRole("button", { name: "Создать сценарий" }).click();
     await p

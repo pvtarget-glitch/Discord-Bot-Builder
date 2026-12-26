@@ -131,6 +131,19 @@ function options(k: string) {
         <h2>{{ app.config.executions24h ?? 0 }}</h2>
       </div>
     </div>
+    <section class="card row sheet">
+      <div>
+        <p class="kicker">С ЧЕГО НАЧАТЬ</p>
+        <h2>Соберите первую команду</h2>
+        <p>
+          Попробуйте блоки и проверьте ответ в тренажёре без отправки сообщений
+          в Discord.
+        </p>
+      </div>
+      <router-link class="btn" :to="'/guild/' + g + '/learn'"
+        ><BookOpen :size="17" /> Начать обучение</router-link
+      >
+    </section>
     <form
       class="card stack"
       v-if="settings.language"
@@ -197,8 +210,10 @@ function options(k: string) {
         </div>
         <div class="actions">
           <button @click="action('toggle', f)">
-            {{ f.enabled ? "Включён" : "Выключен" }}</button
-          ><button @click="action('edit', f)">Редактировать</button
+            {{ f.enabled ? "Включён" : "Выключен" }}</button><button
+            @click="action('edit', f)"
+          >
+            Редактировать</button
           ><button @click="action('duplicate', f)">Дублировать</button
           ><button @click="action('export', f)">Экспорт</button
           ><button class="danger" @click="action('delete', f)">Удалить</button>
