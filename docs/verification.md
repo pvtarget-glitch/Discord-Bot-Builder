@@ -37,3 +37,7 @@ The local environment did not provide a Docker daemon. The separate GitHub Actio
 ## Out of scope for automated acceptance
 
 No production credentials, public OAuth callback, real guild, public VPS, cloud deployment, or live moderation/role assignment were used. Discord permissions, privileged-intent approval, real gateway reconnects, and CDN access to uploaded images must be tested on a disposable guild before production use. The project is a single-replica self-hosted application, not a distributed durable workflow service. See the operator checklist in CONTRIBUTING.md.
+
+## v1.2.1: file round-trip and navigation
+
+The Chromium regression uses the actual editor download and the workspace file picker. It compares all graph nodes, node data, entry points and edge handles on new disabled records, and exercises slash, button, select, default, condition and callable paths using the safe dry run. It also checks the server picker in both languages and themes at both viewport sizes, plus staying, discarding and exporting a saved edit. No live Discord account or server is used.

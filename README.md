@@ -90,3 +90,7 @@ The non-root app uses named volumes. The one-shot init service generates a per-i
 [Security model & limitations](docs/security.md) · [Test & contribution guide](CONTRIBUTING.md) · [MIT License](LICENSE).
 
 This release is intended for a **single self-hosted instance** operated by trusted administrators. Offline fixtures exercise the application/Discord boundary; they do not prove permissions or OAuth policies on your actual Discord application. Complete the private-guild smoke checklist before using a production community. No bot token, hosted account, paid service or public deployment is included.
+
+## Editor navigation and portable files (v1.2.1)
+
+Use **Back to servers** from any guild workspace or editor. To export your latest branch edits, save the flow first, then choose **Export saved JSON**. Imports create new disabled flows. See the [English](docs/quickstart.en.md) or [Russian](docs/quickstart.ru.md) quick start.

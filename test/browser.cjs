@@ -163,6 +163,7 @@ const { chromium } = require("playwright"),
     );
     await p.getByRole("button", { name: "Тестовый запуск" }).click();
     await p.getByText("Рады видеть, Sample!", { exact: true }).waitFor();
+    p.once("dialog", d => d.accept()); // explicitly discard this exercise/edit
     await p.getByRole("link", { name: "Вернуться к уроку" }).click();
     await p
       .getByRole("navigation", { name: "Уроки конструктора" })
@@ -408,6 +409,7 @@ const { chromium } = require("playwright"),
       await settings.click();
       await compact().waitFor();
     };
+    p.once("dialog", d => d.accept()); // explicitly discard this exercise/edit
     // Finish the final lesson without changing real media.
     await p.getByRole("link", { name: en["Шаблоны"], exact: true }).click();
     await catalog().waitFor();
@@ -538,6 +540,7 @@ const { chromium } = require("playwright"),
         .count(),
       0,
     );
+    p.once("dialog", d => d.accept()); // explicitly discard this exercise/edit
     // Restore the saved flow, use bulk cleanup on the catalog, and confirm deletion of a used file.
     await p.getByRole("link", { name: en["Шаблоны"], exact: true }).click();
     await catalog().getByText("In use", { exact: true }).waitFor();
@@ -783,6 +786,109 @@ const { chromium } = require("playwright"),
     console.log(
       "PASS advanced UI: 5 bilingual lessons, real option-port drag, 2 buttons/3 options/default and added option, multi-entry selection/edit, call picker, all previews isolated, bundle saved disabled; both modes of editor at 375/1440, light/dark, RU/EN",
     );
+    const guildRoot = "/guild/" + fx.guild;
+    const flowPage = (id) => origin + guildRoot + "/flows/" + id;
+    const back = (label = "Back to servers") => p.getByRole("link", { name: label, exact: true });
+    // The global workspace link really reaches the picker at every supported size/theme/locale.
+    for (const lang of ["en", "ru"]) {
+      await switchLanguage(lang);
+      for (const w of [375, 1440]) for (const theme of ["dark", "light"]) {
+        await p.setViewportSize({ width: w, height: w === 375 ? 812 : 900 });
+        await p.getByLabel(lang === "ru" ? "Тема" : "Theme", { exact: true }).selectOption(theme);
+        await back(lang === "ru" ? "К серверам" : "Back to servers").click();
+        await p.waitForURL(u => u.pathname === "/");
+        await p.getByRole("link", { name: /Design Lab/ }).click();
+        await p.waitForURL(/\/overview$/);
+      }
+    }
+    await switchLanguage("en");
+    async function readDownload(action) {
+      const file = p.waitForEvent("download");
+      await action();
+      const d = await file;
+      const stream = await d.createReadStream();
+      const parts = [];
+      for await (const part of stream) parts.push(part);
+      return Buffer.concat(parts);
+    }
+    const exportFromEditor = () => p.getByRole("button", { name: "Export saved JSON", exact: true });
+    const importBytes = async (buffer) => {
+      await p.getByRole("link", { name: en["Сценарии"], exact: true }).click();
+      await p.locator('input[type="file"]').setInputFiles({ name: "flow.json", mimeType: "application/json", buffer });
+      await p.waitForURL(/\/flows\/[0-9a-f-]+$/);
+      await p.locator(".vue-flow__node").first().waitFor();
+    };
+    // These flows were created using the actual editor above. Round trip their files,
+    // not in-memory copies: real download → file input → new disabled record → editor.
+    const apiPath = origin + "/api/guild/" + fx.guild + "/flows/";
+    const caller = both.find(f => f.name === "Practice: two entries");
+    const callee = both.find(f => f.name === "Practice: shared counter");
+    // Only the disposable fixture's callable needs to be enabled for a real
+    // dry-run to resolve it. Imported copies always stay disabled.
+    const calleeFile = await (await p.request.get(apiPath + callee.id + "/export")).json();
+    const enableCallee = async (enabled) => {
+      const res = await p.request.put(apiPath + callee.id, {headers:{origin}, data: {...calleeFile,enabled}});
+      a.ok(res.ok(),await res.text());
+    };
+    for (const [source, cases] of [
+      [savedMenu, [
+        ["/menu", "Choose an action:"], ["Choice: Info", "Bot information"],
+        ["Choice: Ping", "Pong!"], ["Choice: First", "First option selected"],
+        ["Choice: Second", "Second option selected"], ["Choice: Third", "Third option selected"],
+        ["Choice: Fourth option", "First option selected"],
+      ]],
+      [draft, []],
+      [caller, [["/reuse", "First entry: counter 1"], ["/reuse-again2", "Second entry: counter 1"]]],
+    ]) {
+      if (source.id === caller.id) await enableCallee(true);
+      await p.goto(flowPage(source.id));
+      const data = await readDownload(() => exportFromEditor().click()), orig = JSON.parse(data);
+      await importBytes(data);
+      const newId = p.url().split("/").pop();
+      a.notEqual(newId, source.id);
+      const imported = await (await p.request.get(apiPath + newId)).json();
+      a.equal(imported.enabled, false);
+      a.deepEqual(imported.flowGraph, orig.flowGraph);
+      a.deepEqual(imported.triggerConfig, orig.triggerConfig);
+      a.equal(await p.locator(".vue-flow__node").count(), orig.flowGraph.nodes.length);
+      a.equal(await p.locator(".vue-flow__edge").count(), orig.flowGraph.edges.length);
+      for (const [title, expected] of cases) {
+        await p.getByLabel(en["Что проверить"], {exact:true}).selectOption({label:title});
+        await p.getByRole("button", {name:en["Тестовый запуск"],exact:true}).click();
+        await p.locator("section[aria-live]").getByText(expected,{exact:true}).waitFor();
+      }
+      if (source.id === draft.id) {
+        await p.getByText(en["Тестовые входные данные"], {exact:true}).click();
+        for (const [v, branch] of [["yes", "true"], ["no", "false"]]) {
+          await p.locator("details").filter({has: p.getByText(en["Тестовые входные данные"], {exact:true})}).locator("textarea").fill(JSON.stringify({args:{value:v}}));
+          await p.getByRole("button", {name:en["Тестовый запуск"],exact:true}).click();
+          await p.getByText(new RegExp("CONDITION.*"+branch)).waitFor();
+        }
+      }
+      if (source.id === savedMenu.id) {
+        await p.locator(".vue-flow__node[data-id=one]").click();
+        await p.getByLabel("Message text", {exact:true}).fill("new answer not yet saved");
+        a.ok(await exportFromEditor().isDisabled());
+        let noticed = "";
+        p.once("dialog", d => { noticed = d.message(); return d.dismiss(); });
+        await back().click();
+        a.match(noticed, /unsaved changes/i);
+        a.ok(p.url().endsWith(newId));
+        a.equal(await p.getByLabel("Message text", {exact:true}).inputValue(), "new answer not yet saved");
+        a.deepEqual((await (await p.request.get(apiPath + newId)).json()).flowGraph, orig.flowGraph);
+        await p.getByRole("button", {name:"Save",exact:true}).click();
+        const latest = JSON.parse(await readDownload(() => exportFromEditor().click()));
+        a.equal(latest.flowGraph.nodes.find(n=>n.id==="one").data.text, "new answer not yet saved");
+        a.deepEqual(latest.flowGraph.edges, orig.flowGraph.edges);
+        await p.getByLabel("Message text",{exact:true}).fill("discard me");
+        p.once("dialog", d=> d.accept());
+        await back().click();
+        await p.waitForURL(u => u.pathname === "/");
+        await p.getByRole("link",{name:/Design Lab/}).click();
+      }
+    }
+    await enableCallee(false);
+    console.log("PASS real JSON downloads & re-import: messages/conditions, button & menu handles/default, two triggers and local CALL_FLOW target preserved; drafts separate/disabled; dirty guard, confirmed discard, saved export and server picker");
     a.deepEqual(errors, []);
     console.log(
       "PASS browser: setup, OAuth fixture, create/edit/save/reload/dry-run, five workspace screens, 2 widths × 2 themes; zero pageerror",

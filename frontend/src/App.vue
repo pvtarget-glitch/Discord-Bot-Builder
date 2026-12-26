@@ -4,6 +4,7 @@ import { ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   Workflow,
+  ArrowLeft,
   SunMoon,
   LayoutGrid,
   BookOpen,
@@ -79,6 +80,8 @@ const nav = [
   ["logs", "Журнал", ScrollText],
 ] as const;
 async function logout() {
+  // Honor the editor leave guard before invalidating the session.
+  if (route.params.gid && (await router.push("/"))) return;
   await api("auth/logout", "POST");
   location.assign("/");
 }
@@ -117,6 +120,9 @@ async function logout() {
   </header>
   <div class="shell" :class="{ standalone: !route.params.gid }">
     <aside v-if="route.params.gid" class="side">
+      <router-link to="/" class="btn back-to-servers">
+        <ArrowLeft :size="16" aria-hidden="true" />{{ tr("К серверам") }}
+      </router-link>
       <small>{{ tr("РАБОЧЕЕ ПРОСТРАНСТВО") }}</small>
       <h3>{{ app.config.guild?.guildName || tr("Сервер") }}</h3>
       <nav>
