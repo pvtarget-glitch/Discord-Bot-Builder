@@ -11,7 +11,16 @@
 
 ## Runtime dependency advisory
 
-The specified NestJS 10 series has an outstanding upstream moderate core advisory (also reported transitively by platform-express). Do not claim a clean audit or independent production certification. The application does not allow users to select log destinations or install Nest modules through workflows, and writes minimal structured log entries. Restrict panel/network access, run npm audit regularly, and plan a supported-major upgrade after compatibility testing. See the lockfile for pinned transitive fixes. Report vulnerabilities privately to the repository owner, without uploading real bot tokens or guild data.
+The earlier NestJS 10 advisory (GHSA-36xv-jgw5-4q75) is addressed by the compatible tested migration to NestJS 11.2.15, JWT 11 and Express 5.3.0. The dependency audit gates high/critical advisories in CI; a clean audit is not certification. Report vulnerabilities privately as described in SECURITY.md.
 
 
 - **Managed component routes (v1.2):** HMAC-bound Discord custom IDs include the guild, flow, source node, current graph fingerprint and button/menu selection key. Only valid current options from this bot's messages resolve into a branch. Old IDs, cross-guild use, unknown handlers, disabled flows and missing roles fail closed. No process waits for a click. Inline CALL_FLOW validates an explicit callable entry in the same guild, checks both flows' enabled/role/cooldown gates, and enforces the shared execution budget and five-flow depth bound. Dry-run companion flows never persist or call Discord.
+
+
+## Current hardening and residual risk
+
+Every non-owner guild request verifies fresh Discord membership and guild roles, and fails closed if access cannot be determined. The configured instance owner is intentionally privileged and can maintain known guild data during gateway downtime. JWT authenticates identity only. Editors are trusted automation authors; bot action permissions are not a sandbox for malicious editors.
+
+The application maintains a bounded in-process limiter even when Redis is available, so Redis disconnect/reconnect does not reset current process limits. The single process cannot provide exactly-once cron or side effects across restarts. Discord REST timeouts, execution deadlines and per-guild/global capacity bound waiting; timed-out remote side effects may still occur and are not blindly retried. A failed log write is reported separately. Errors from external systems are not echoed into execution traces. Do not put credentials in message text, graph fields or variables: authorized editors can inspect and export their data. Backups must be private and trusted.
+
+The outbound HTTP node requires an exact allowlisted DNS hostname, validated public address, pinned lookup for HTTPS and no redirects. Response size, time and DNS concurrency are bounded; host/network-level egress controls remain recommended. Images remain public by design. File management refuses links and traversal, but local filesystem permissions and isolated volumes are still required.

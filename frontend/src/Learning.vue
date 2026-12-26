@@ -18,6 +18,7 @@ const route = useRoute(),
 const active = computed(
   () => lessons.find((l) => l.key === route.params.lesson) || lessons[0],
 );
+const nextLesson = computed(() => lessons[lessons.findIndex(l => l.key === active.value.key) + 1]);
 const progressKey =
   "builder.learn.v1:" + app.me?.userId + ":" + route.params.gid;
 function readProgress(): string[] {
@@ -89,7 +90,7 @@ function toggle() {
         </router-link>
       </nav>
       <article class="card lesson" :key="active.key">
-        <span class="kicker">{{ tr("УРОК") }} {{ active.number }} / 03</span>
+        <span class="kicker">{{ tr("УРОК") }} {{ active.number }} / {{ String(lessons.length).padStart(2, "0") }}</span>
         <h2>{{ tr(active.title) }}</h2>
         <p>{{ tr(active.intro) }}</p>
         <div class="chain" :aria-label="tr('Порядок действий')">
@@ -132,9 +133,9 @@ function toggle() {
             }}
           </button>
           <router-link
-            v-if="done.includes(active.key) && active.key !== 'tickets'"
+            v-if="done.includes(active.key) && nextLesson"
             :to="
-              base + 'learn/' + (active.key === 'hello' ? 'branch' : 'tickets')
+              base + 'learn/' + nextLesson.key
             "
             >{{ tr("Следующий урок →") }}</router-link
           >

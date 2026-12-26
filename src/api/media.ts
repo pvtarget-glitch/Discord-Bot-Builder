@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from "@nestjs/common";
+import { ConflictException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import {
   mkdir,
   lstat,
@@ -20,10 +20,16 @@ const root = path.resolve(uploads, "embeds");
 // One self-hosted application process: serialize every mutation that can affect
 // references in this guild, including the final on-disk upload and cleanup.
 const pending = new Map<string, Promise<void>>();
+const queueDepth = new Map<string, number>();
+let totalPending = 0;
 export async function lockedMedia<T>(
   g: string,
   work: () => Promise<T>,
 ): Promise<T> {
+  if ((queueDepth.get(g)||0) >= 32 || totalPending >= 256)
+    throw new ServiceUnavailableException("Media queue busy");
+  totalPending++;
+  queueDepth.set(g,(queueDepth.get(g)||0)+1);
   const prior = pending.get(g) || Promise.resolve();
   let release!: () => void;
   const next = new Promise<void>((resolve) => {
@@ -35,6 +41,9 @@ export async function lockedMedia<T>(
     return await work();
   } finally {
     release();
+    totalPending--;
+    const depth=(queueDepth.get(g)||1)-1;
+    if(depth)queueDepth.set(g,depth);else queueDepth.delete(g);
     if (pending.get(g) === next) pending.delete(g);
   }
 }
@@ -42,6 +51,7 @@ export function validateImageName(name: string) {
   check(imageName.test(name), "Invalid image filename");
 }
 async function directory(g?: string, create = false): Promise<string | null> {
+  check(g === undefined || id(g), "Invalid guild ID");
   for (const p of [
     path.resolve(uploads),
     root,

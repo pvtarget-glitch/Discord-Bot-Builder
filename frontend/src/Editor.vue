@@ -952,7 +952,7 @@ function addButton() {
                 :revision="mediaRevision"
                 v-model="node.data.config.embed.image"
               />
-              ><label v-if="!practice"
+              <label v-if="!practice"
                 >{{ tr("Имя шаблона Embed")
                 }}<input v-model="embedName" /></label
               ><button
@@ -1017,7 +1017,7 @@ function addButton() {
                   <summary>{{ tr("Дополнительные ID") }}</summary>
                   <label>Custom ID<input v-model="b.customId" /></label>
                 </details>
-                ><button @click="node.data.config.buttons.splice(i, 1)">
+                <button @click="node.data.config.buttons.splice(i, 1)">
                   {{ tr("Убрать кнопку") }}
                 </button>
               </div>

@@ -250,6 +250,20 @@ test(
         2,
         "draft-only operations must not call Discord command registration",
       );
+      // A stalled/failing Discord REST write may have one pending refresh,
+      // not a growing promise chain. The next sync still succeeds.
+      let firstSyncReject, refreshes=0;
+      gateway.client.rest.put=async()=>{
+        refreshes++;
+        if(refreshes===1) await new Promise((_,reject)=>{firstSyncReject=reject});
+      };
+      gateway.syncCommands(fx.guild);
+      for(let j=0;j<100&&!firstSyncReject;j++)await new Promise(r=>setTimeout(r,30));
+      a.equal(refreshes,1);
+      for(let j=0;j<50;j++)gateway.syncCommands(fx.guild);
+      firstSyncReject(Error("Discord synthetic private exception"));
+      await new Promise(r=>setTimeout(r,2400));
+      a.equal(refreshes,2);
       gateway.client = undefined;
       const bin = await require("sharp")({
           create: { width: 8, height: 6, channels: 3, background: "red" },
@@ -529,6 +543,69 @@ test(
       );
       await call(path + "flows/" + f.id, "DELETE");
       a.equal((await call(path + "flows/" + f.id))[0].status, 404);
+      // Same signed JWT loses guild and media permissions on the next request.
+      const ownerCookie = cookie;
+      const {JwtService}=require("@nestjs/jwt");
+      const {jwtKey}=require("../dist/security");
+      const editor="100000000000000091";
+      cookie="session="+new JwtService({secret:jwtKey}).sign({sub:editor},{audience:"builder",expiresIn:"1h"});
+      await repo("guild").update({guildId:fx.guild},{editorRoleIds:[fx.role]});
+      let hasRole=true, rolesFetched=0, membersFetched=0;
+      gateway.client={isReady:()=>true,guilds:{cache:new Map([[fx.guild,{
+        roles:{fetch:async()=>{rolesFetched++}},
+        members:{fetch:async(options)=>{
+          a.equal(options.force,true);a.equal(options.user,editor);membersFetched++;
+          return {permissions:{has:()=>false},roles:{cache:new Map(hasRole?[[fx.role,{}]]:[])}};
+        }}
+      }]])}};
+      a.equal((await call(path+"flows"))[0].status,200);
+      a.equal((await call(path+"images"))[0].status,200);
+      hasRole=false;
+      a.equal((await call(path+"flows"))[0].status,403);
+      a.equal((await call(path+"images"))[0].status,403);
+      a.equal((await call(path+"variables","PUT",{key:"blocked",scope:"guild",targetId:fx.guild,value:1}))[0].status,403);
+      a.equal(rolesFetched,5);a.equal(membersFetched,5);
+      gateway.client=undefined;
+      cookie=ownerCookie;
+      const prototype = await fetch(origin+"/api/"+path+"flows",{
+        method:"POST",headers:{Origin:origin,Cookie:cookie,"Content-Type":"application/json"},
+        body:'{"__proto__":{"polluted":true}}'
+      });
+      a.equal(prototype.status,400);
+      a.equal({}.polluted,undefined);
+      const invalid = await fetch(origin+"/api/"+path+"flows",{
+        method:"POST",headers:{Origin:origin,Cookie:cookie,"Content-Type":"application/json"},
+        body:'{"marker":"synthetic-private-value",'
+      });
+      a.equal(invalid.status,400);
+      a.ok(!(await invalid.text()).includes("synthetic-private-value"));
+      const key1="redis-transition:"+Date.now(),key2=key1+":fallback";
+      a.equal(await throttle(key1,1,10000),true);
+      const ended=new Promise(resolve=>redis.once("end",resolve));
+      redis.disconnect();
+      await ended;
+      a.equal(await throttle(key1,1,10000),false);
+      a.equal(await throttle(key2,1,10000),true);
+      await redis.connect();
+      a.equal(await redis.ping(),"PONG");
+      a.equal(await throttle(key2,1,10000),false);
+      // Exercise runFlow through a real persisted record with injected action timeout.
+      const failSpec={name:"Fault fixture",triggerType:"SLASH_COMMAND",triggerConfig:{name:"fault-fixture"},
+        flowGraph:line([["SEND_MESSAGE",{mode:"reply",text:"test"}]])};
+      const fail=(await call(path+"flows","POST",failSpec))[1];
+      const timing=require("../dist/engine/deadline"),origBounded=timing.bounded;
+      try {
+        timing.bounded=(p,ms,message)=>origBounded(p,Math.min(35,ms),message);
+        const failed=await runFlow(fail,ctx,()=>new Promise(()=>{}));
+        a.equal(failed.status,"error");a.equal(failed.errorMessage,"Discord action timed out");
+      } finally { timing.bounded=origBounded; }
+      const denied=await runFlow(fail,ctx,async()=>{throw Error("HTTP error: synthetic-private-value")});
+      a.equal(denied.errorMessage,"Operation could not be completed");
+      a.equal((await runFlow(fail,ctx,async()=>({}))).status,"success");
+      a.equal((await repo("log").findBy({flowId:fail.id})).length,3);
+      a.ok(!(JSON.stringify(await repo("log").findBy({flowId:fail.id}))).includes("synthetic-private-value"));
+      await call(path+"flows/"+fail.id,"DELETE");
+      console.log("PASS fault injection: same JWT revoked, invalid JSON scrubbed, Redis offline/reconnect dedupe, action deadline and recovery");
       await require("./advanced-integration.cjs")({
         call,
         path,

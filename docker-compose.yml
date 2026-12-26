@@ -46,6 +46,15 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  maintenance:
+    <<: *app
+    profiles: [maintenance]
+    network_mode: none
+    entrypoint: []
+    command: ["true"]
+    volumes: [state:/app/state, uploads:/app/uploads, dbcred:/app/dbcred]
+    healthcheck: { disable: true }
+    restart: "no"
   bot:
     <<: *app
     init: true

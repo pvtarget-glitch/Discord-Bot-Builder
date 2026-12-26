@@ -16,6 +16,7 @@ import {
 import { CronExpressionParser } from "cron-parser";
 import { repo, instance } from "../database/store";
 import { decrypt, audit } from "../security";
+import { bounded } from "../engine/deadline";
 import { runFlow, throttle } from "../engine/runtime";
 import { makeActions } from "./actions";
 import {
@@ -32,9 +33,11 @@ let context: INestApplicationContext | undefined,
   starting = false,
   retry: NodeJS.Timeout | undefined,
   schedule: NodeJS.Timeout | undefined,
-  stopping = false;
+  stopping = false,
+  tickRunning = false;
 const timers = new Map<string, NodeJS.Timeout>(),
-  inflight = new Map<string, Promise<void>>();
+  inflight = new Map<string, Promise<void>>(),
+  pending = new Set<string>();
 const guarded = (p: Promise<unknown>, label: string) =>
   p.catch(() => audit(label));
 // Filter secondary entrypoints in PostgreSQL so ordinary message events do not
@@ -52,15 +55,19 @@ async function activeFor(type: string, guild?: string, flowId?: string) {
   return q.getMany();
 }
 export function syncCommands(guildId: string) {
+  if (stopping) return;
+  if (inflight.has(guildId)) { pending.add(guildId); return; }
   const old = timers.get(guildId);
   if (old) clearTimeout(old);
   timers.set(
     guildId,
     setTimeout(() => {
       timers.delete(guildId);
-      const p = (inflight.get(guildId) || Promise.resolve())
+      if (stopping) return;
+      const p = Promise.resolve()
         .then(async () => {
-          if (!client?.isReady()) return;
+          const c = client;
+          if (!c?.isReady()) return;
           const flows = await activeFor("SLASH_COMMAND", guildId);
           const types: Dict = {
             STRING: 3,
@@ -88,16 +95,20 @@ export function syncCommands(guildId: string) {
                 })),
               });
             }
-          await client.rest.put(
-            Routes.applicationGuildCommands(client.user.id, guildId),
+          if (stopping || client !== c) return;
+          // Discord.js REST has its own network timeout and rate-limit policy;
+          // the outer deadline also prevents a stuck mock/adapter from holding the queue.
+          await bounded(c.rest.put(
+            Routes.applicationGuildCommands(c.user.id, guildId),
             { body: [...cmds.values()] },
-          );
+          ), 20_000, "Discord command sync timed out");
         })
         .catch(() => audit("commands.sync.failed"));
       inflight.set(guildId, p);
       void p.finally(() => {
         if (inflight.get(guildId) === p) inflight.delete(guildId);
-      });
+        if (pending.delete(guildId) && !stopping) syncCommands(guildId);
+      }).catch(() => audit("commands.cleanup.failed"));
     }, 2000),
   );
 }
@@ -341,18 +352,26 @@ async function guildSeen(g: any) {
   syncCommands(g.id);
 }
 export async function tick(now = Date.now()) {
-  if (!client?.isReady()) return;
+  if (stopping || tickRunning || !client?.isReady()) return;
+  tickRunning = true;
+  try {
   const minute = Math.floor(now / 60000) * 60000;
   for (const f of await activeFor("CRON_SCHEDULE"))
     for (const e of entrypoints(f).filter(
       (e) => e.triggerType === "CRON_SCHEDULE" && !e.sourceNodeId,
     )) {
-      const c = e.triggerConfig,
-        it = CronExpressionParser.parse(c.cron, {
+      const c = e.triggerConfig;
+      try {
+        const it = CronExpressionParser.parse(c.cron, {
           currentDate: new Date(minute - 1),
           tz: "UTC",
         });
-      if (it.next().getTime() !== minute) continue;
+        if (it.next().getTime() !== minute) continue;
+      } catch {
+        audit("schedule.invalid", {flow:f.id});
+        continue;
+      }
+      if (!client?.isReady() || stopping) return;
       for (const g of client.guilds.cache.values()) {
         if (
           (f.guildId && f.guildId !== g.id) ||
@@ -376,6 +395,7 @@ export async function tick(now = Date.now()) {
         );
       }
     }
+  } finally { tickRunning = false; }
 }
 @Injectable()
 class Wire {
@@ -420,22 +440,27 @@ class Wire {
             : e.isModalSubmit()
               ? "COMPONENT_MODAL"
               : "";
-      if (type) void guarded(route(type, e), "interaction.failed");
+      if (type) void route(type, e).catch(async () => {
+        audit("interaction.failed");
+        // Best effort, never echo an untrusted Discord/DB exception.
+        if (e.isRepliable() && !e.replied) await unavailable(e, false).catch(() => {});
+      }).catch(() => audit("interaction.reply.failed"));
     });
     c.on(Events.Error, () => audit("gateway.error"));
   }
 }
 export async function connect() {
   if (starting || context || stopping) return;
-  const c = await instance();
-  if (!c.isSetupCompleted) return;
   starting = true;
   try {
+    const c = await instance();
+    if (!c.isSetupCompleted || stopping) return;
     @Module({
       imports: [
         NecordModule.forRoot({
           token: decrypt(c.encryptedBotToken),
           skipRegistration: true,
+          rest: { timeout: 8000, retries: 1, rejectOnRateLimit: () => true },
           intents: [
             I.Guilds,
             I.GuildMembers,
@@ -451,6 +476,12 @@ export async function connect() {
       logger: false,
       abortOnError: false,
     });
+    if (stopping) {
+      await context.close();
+      client?.destroy();
+      context = undefined;
+      return;
+    }
     schedule = setInterval(
       () => void guarded(tick(), "schedule.failed"),
       15000,
@@ -459,7 +490,7 @@ export async function connect() {
     client?.destroy();
     client = undefined;
     audit("gateway.login.failed");
-    if (!stopping) retry = setTimeout(() => void connect(), 30000);
+    if (!stopping) retry = setTimeout(() => void guarded(connect(), "gateway.retry.failed"), 30000);
   } finally {
     starting = false;
   }
@@ -469,15 +500,24 @@ export async function disconnect() {
   clearTimeout(retry);
   clearInterval(schedule);
   for (const t of timers.values()) clearTimeout(t);
-  await context?.close();
-  client?.destroy();
+  timers.clear();
+  pending.clear();
+  try { await context?.close(); }
+  finally { client?.destroy(); context = undefined; }
+  await bounded(Promise.allSettled([...inflight.values()]), 2500).catch(() => {});
+  inflight.clear();
 }
 export async function access(g: string, user: string) {
   const c = await instance();
   if (c.ownerDiscordIds.includes(user)) return "owner";
-  const guild = client?.guilds.cache.get(g);
-  if (!guild) return null;
-  const m = await guild.members.fetch({ user, force: true }).catch(() => null);
+  // A JWT establishes identity, not a long-lived role grant.
+  if (!client?.isReady()) return null;
+  const guild = client.guilds.cache.get(g);
+  if (!guild || guild.available === false) return null;
+  const m = await bounded((async () => {
+    await guild.roles.fetch();
+    return guild.members.fetch({ user, force: true });
+  })(), 7000).catch(() => null);
   if (!m) return null;
   if (m.permissions.has(PermissionsBitField.Flags.ManageGuild)) return "admin";
   const cfg = await repo("guild").findOneBy({ guildId: g });

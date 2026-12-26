@@ -35,7 +35,7 @@ To build it yourself, add a required STRING command option named `value` with a 
 
 **Arguments and stored variables are different.** An argument belongs to this command invocation. To retain information across real runs, use the set-variable block, choose guild scope, key `welcome` and value `Hello!`. Refer to it in a later block with `{{var.guild.welcome}}`. User scope retains separate values per member. The dry run computes temporary values without writing to the database.
 
-## 3. From a starter pack to a real ticket
+## 05. From a starter pack to a real ticket
 
 Selecting **Ticket system** in the setup wizard only bookmarks a pack. From the correct test server in the panel, open **Templates → Ticket system → Configure template**. Choose a category for private ticket channels and the role of the moderators who handle them. Do not select a role shared by all members. **Install flows** creates **enabled** flows, unlike saving a practice draft. Do not reinstall the pack just to test it.
 
@@ -59,11 +59,11 @@ In **Overview**, check bot connectivity, the selected server, channel permission
 Open **Templates → Server media library** and upload an image. In a saved flow's Message or Edit message block, choose **Configure Embed → Uploaded images**, select a thumbnail (or upload a new file), and save the flow. The catalog displays file count, storage use and the saved flow/template names referring to each image. Deleting a used image after confirmation breaks its links. Bulk cleanup excludes literal references in saved flows and templates on this server, but cannot detect unsaved edits, dynamically generated links or use outside this server; review before deleting. Legacy image URLs remain available but are not listed. Public image links are required for Discord's fetcher, so do not upload private material. The practice editor never requests the library.
 
 
-## 04. Interactive menus and branches
+## 03. Interactive menus and branches
 
 Open **Menus and button branches → Open practice editor**. The `/menu` command sends two buttons and three Select options. Use their labeled outputs on the Message block. Connect a particular option to its own reply; Otherwise is used by a valid current option without its own link. Continue immediately runs when sending, not after a click. Try the command first, then each button or option separately. Add another option in the inspector and drag its new port to a reply. Generated IDs require no manual matching. On a live guild, edit the flow, then open a fresh menu; old signed choices may be invalid after graph changes. Managed visual branches require a guild message, not a DM. Each click checks the latest enabled state and role requirements and starts a new event, with `{{selection.value}}` and `{{selection.label}}` available. Earlier invocation arguments and step outputs aren't retained.
 
-## 05. Several entrypoints and a shared flow
+## 04. Several entrypoints and a shared flow
 
 Open **Triggers and flow calls** to try two independent command entrypoints (`/reuse` and `/reuse-again`). Select an additional trigger to edit its command; the primary remains in the main settings. Add triggers via the palette, up to six per graph. Both branches call the same practice counter and return to distinct replies; the test does not write variables. Save creates two disabled drafts together.
 

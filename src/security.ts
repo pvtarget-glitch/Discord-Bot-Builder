@@ -10,7 +10,11 @@ import {
   writeFileSync,
   mkdirSync,
   renameSync,
-  statSync,
+  lstatSync,
+  fstatSync,
+  openSync,
+  closeSync,
+  constants,
   appendFileSync,
   existsSync,
 } from "node:fs";
@@ -31,7 +35,12 @@ function secret(file: string) {
   } catch (e: any) {
     if (e.code !== "EEXIST") throw e;
   }
-  return readFileSync(p, "utf8").trim();
+  const fd = openSync(p, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.nlink !== 1 || (st.mode & 0o077)) throw Error("Unsafe state secret file");
+    return readFileSync(fd, "utf8").trim();
+  } finally { closeSync(fd); }
 }
 const k = Buffer.from(process.env.APP_SECRET || secret("app-key"), "base64");
 if (k.length !== 32) throw Error("APP_SECRET must decode to 32 bytes");
@@ -65,15 +74,20 @@ export function audit(
   event: string,
   details: Record<string, string | number> = {},
 ) {
+  try {
   const p = path.join(logs, "builder.log");
-  if (existsSync(p) && statSync(p).size > 2 * 1024 * 1024)
-    renameSync(p, p + ".1");
-  appendFileSync(
-    p,
-    JSON.stringify({ time: new Date().toISOString(), event, ...details }) +
-      "\n",
-    { mode: 0o640 },
-  );
+  if (existsSync(p)) {
+    const st = lstatSync(p);
+    if (!st.isFile() || st.nlink !== 1) throw Error("Unsafe log destination");
+    if (st.size > 2 * 1024 * 1024) renameSync(p, p + ".1");
+  }
+  const fd = openSync(p, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW, 0o640);
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile() || st.nlink !== 1) throw Error("Unsafe log destination");
+    appendFileSync(fd, JSON.stringify({ time: new Date().toISOString(), event, ...details }) + "\n");
+  } finally { closeSync(fd); }
+  } catch { console.warn("Builder diagnostic log unavailable"); }
 }
 export function check(v: unknown, msg: string): asserts v {
   if (!v) throw new BadRequestException(msg);
@@ -102,4 +116,24 @@ export function str(
 }
 export function denied(): never {
   throw new ForbiddenException("Access denied");
+}
+
+const executionMessages = new Set([
+  "Missing guild","Invalid execution entry","Execution step limit reached",
+  "Recursive or deep flow call","Execution call target unavailable",
+  "Variable target missing","Invalid arithmetic expression","Invalid arithmetic result",
+  "Invalid comparison","Invalid outbound URL","Outbound URL denied","Outbound address denied",
+  "HTTP method denied","Outbound header denied","HTTP request too large","HTTP timeout",
+  "HTTP source refused request","HTTP response too large","HTTP response failed","HTTP request failed",
+  "Expected JSON response","Discord bot member unavailable","Discord action timed out",
+  "Invalid channel","Channel unavailable","Invalid user","Interaction reply unavailable",
+  "Permission denied: private reply cannot use a public defer","Permission denied",
+  "Permission denied: only bot messages can be changed","Interaction cannot open a modal",
+  "Role unavailable, privileged or above bot","Invalid ticket owner","Invalid moderator role",
+  "Invalid category","Ticket owner or moderator required","Invalid image URL","Unknown Discord action",
+  "Operation deadline exceeded"
+]);
+export function safeExecutionError(error: unknown): string {
+  return error instanceof Error && executionMessages.has(error.message)
+    ? error.message : "Operation could not be completed";
 }

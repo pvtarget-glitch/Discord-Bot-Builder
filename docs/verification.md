@@ -20,9 +20,9 @@ See the exact commit’s Actions run for build, browser, SQL/Redis integration a
 
 ## v1.0.0 baseline
 
-This repository contains the scoped implementation of the four-stage visual builder brief. Build/package version **1.0.0** does not by itself mean that a GitHub Release has been published, that Discord has approved privileged intents, or that a public deployment has been tested.
+The initial 1.0.0 checks below are historical. The current patch verification is documented in [v1.2.2 audit](audit-v1.2.2.md); exact CI runs are authoritative. Package version does not imply a public release or live certification.
 
-## Checks performed during development
+## Historical checks performed during initial development
 
 - Strict TypeScript on the API, vue-tsc on Vue components, and a production Vite build with local fonts.
 - Eleven Node test groups including one integration test through a real HTTP listener. Local integration used **PostgreSQL 16.16** and **Redis 8.2.13**; CI targets **PostgreSQL 16 and Redis 7**. The first run applied the migration and a repeated migration found nothing to apply.

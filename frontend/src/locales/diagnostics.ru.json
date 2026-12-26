@@ -125,5 +125,13 @@
   "Duplicate active slash command": "Слэш-команда уже используется в активном сценарии",
   "Invalid draft bundle": "Некорректный набор черновиков",
   "Permission denied: private reply cannot use a public defer": "Приватный ответ нельзя отправить через публичное подтверждение",
-  "Interactive choices require a server message": "Визуальные кнопки и меню требуют сообщения на сервере, а не личного сообщения"
+  "Interactive choices require a server message": "Визуальные кнопки и меню требуют сообщения на сервере, а не личного сообщения",
+  "Discord returned invalid data": "Discord вернул некорректный ответ",
+  "Request too large": "Запрос слишком большой",
+  "Invalid JSON request": "Некорректный JSON запроса",
+  "Service temporarily unavailable": "Сервис временно недоступен",
+  "Discord action timed out": "Истекло время выполнения действия Discord",
+  "Invalid outbound URL": "Некорректный адрес HTTP-запроса",
+  "Operation deadline exceeded": "Истекло допустимое время выполнения",
+  "Invalid JSON structure": "Недопустимая структура JSON"
 }

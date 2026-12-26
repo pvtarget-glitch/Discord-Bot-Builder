@@ -146,6 +146,21 @@ const { chromium } = require("playwright"),
     await p.getByRole("button", { name: "Отметить как пройденный" }).click();
     await p.reload();
     await p.getByRole("button", { name: "Урок пройден" }).waitFor();
+    // Follow the actual next-lesson control, not the sidebar links.
+    for(const [index,key] of ["hello","branch","buttons","multiflow","tickets"].entries()) {
+      await p.locator(".lesson .kicker").waitFor();
+      a.match(await p.locator(".lesson .kicker").innerText(), new RegExp(String(index+1).padStart(2,"0")+" / 05"));
+      const incomplete=p.getByRole("button",{name:"Отметить как пройденный"});
+      if(await incomplete.count()) await incomplete.click();
+      const next=p.getByRole("link",{name:"Следующий урок →"});
+      if(index===4) a.equal(await next.count(),0);
+      else {
+        await next.click();
+        await p.waitForURL(new RegExp("/learn/"+["hello","branch","buttons","multiflow","tickets"][index+1]+"$"));
+      }
+    }
+    await p.getByRole("link",{name:"Обучение",exact:true}).click();
+    console.log("PASS complete academy path 01/05 → 05/05");
     const practiceMedia = [];
     const mediaMonitor = (req) => {
       if (/\/images(?:\?|\/|$)/.test(req.url())) practiceMedia.push(req.url());
@@ -224,6 +239,11 @@ const { chromium } = require("playwright"),
     await p.getByRole("button", { name: "Настроить Embed" }).click();
     await p.getByLabel("Заголовок Embed").fill("Карточка");
     await p.getByRole("button", { name: "Добавить кнопку" }).click();
+    a.equal(await p.locator(".inspector").evaluate(el=>{
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      let count=0,n;while(n=walker.nextNode())if(n.textContent.trim()===">")count++;
+      return count;
+    }),0,"Unexpected stray text in editor");
     await p.getByRole("button", { name: "Пауза", exact: true }).click();
     await p.getByRole("button", { name: "Выровнять граф" }).click();
     const source = p.locator(
