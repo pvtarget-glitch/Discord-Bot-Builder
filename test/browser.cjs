@@ -812,9 +812,16 @@ const { chromium } = require("playwright"),
       return Buffer.concat(parts);
     }
     const exportFromEditor = () => p.getByRole("button", { name: "Export saved JSON", exact: true });
-    const importBytes = async (buffer) => {
-      await p.getByRole("link", { name: en["Сценарии"], exact: true }).click();
-      await p.locator('input[type="file"]').setInputFiles({ name: "flow.json", mimeType: "application/json", buffer });
+    const importBytes = async (buffer, fromTemplates = false) => {
+      // Use the visible button just as an operator does; never dispatch a
+      // change to a hidden field while the workspace is still loading.
+      await p.getByRole("link", { name: en[fromTemplates ? "Шаблоны" : "Сценарии"], exact: true }).click();
+      const chooser = p.waitForEvent("filechooser");
+      await p.getByRole("button", {name: en[fromTemplates ? "Импорт из JSON" : "Импорт JSON"], exact:true}).click();
+      const response = p.waitForResponse(r => r.url().endsWith("/guild/" + fx.guild + "/flows") && r.request().method() === "POST");
+      await (await chooser).setFiles({ name: "flow.json", mimeType: "application/json", buffer });
+      const res = await response;
+      a.ok(res.ok(),await res.text());
       await p.waitForURL(/\/flows\/[0-9a-f-]+$/);
       await p.locator(".vue-flow__node").first().waitFor();
     };
@@ -843,7 +850,7 @@ const { chromium } = require("playwright"),
       if (source.id === caller.id) await enableCallee(true);
       await p.goto(flowPage(source.id));
       const data = await readDownload(() => exportFromEditor().click()), orig = JSON.parse(data);
-      await importBytes(data);
+      await importBytes(data, source.id === draft.id);
       const newId = p.url().split("/").pop();
       a.notEqual(newId, source.id);
       const imported = await (await p.request.get(apiPath + newId)).json();
