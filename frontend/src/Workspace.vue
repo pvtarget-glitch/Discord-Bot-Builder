@@ -270,7 +270,7 @@ function options(k: string) {
     </p></template
   >
   <template v-if="sec === 'templates'"
-    ><button @click="file?.click()">{{ tr("Импорт из JSON") }}</button>
+    ><button :disabled="busy" @click="file?.click()">{{ tr("Импорт из JSON") }}</button>
     <div class="grid">
       <article v-for="t in rows" class="card">
         <Layers class="accent" />
@@ -313,6 +313,7 @@ function options(k: string) {
   <input
     v-if="sec === 'flows' || sec === 'templates'"
     ref="file"
+    :disabled="busy"
     type="file"
     accept=".json,application/json"
     hidden

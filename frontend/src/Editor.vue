@@ -3,8 +3,8 @@ import { tr, displayCode, feedback, appJson } from "./i18n";
 import TriggerForm from "./TriggerForm.vue";
 import ComponentForm from "./ComponentForm.vue";
 import MediaGallery from "./MediaGallery.vue";
-import { ref, computed, onMounted, nextTick, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { ref, computed, onMounted, nextTick, watch, onBeforeUnmount } from "vue";
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import {
   VueFlow,
   Handle,
@@ -30,7 +30,7 @@ import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import "@vue-flow/controls/dist/style.css";
 import "@vue-flow/minimap/dist/style.css";
-import { api, cleanFlow, useApp, type D } from "./lib";
+import { api, cleanFlow, download, useApp, type D } from "./lib";
 import {
   exercise,
   isPractice,
@@ -266,6 +266,7 @@ onMounted(() =>
       nodes.value.find((n) => n.data.kind !== "TRIGGER")?.id ||
         nodes.value[0].id,
     );
+    savedState.value = signature();
     if (!practice) {
       [savedEmbeds.value, callTargets.value] = await Promise.all([
         api(path + "embeds"),
@@ -284,7 +285,19 @@ onMounted(() =>
     await fitView();
   }),
 );
+function discardRaw(): boolean {
+  if (unapplied.value && !confirm(tr("Отбросить неприменённые поля JSON?"))) return false;
+  unapplied.value = false;
+  return true;
+}
+function selectEdge(k: string) {
+  if (!discardRaw()) return;
+  selectedEdge.value = k;
+  selected.value = "";
+}
 function select(k: string) {
+  if (k === selected.value && unapplied.value) return;
+  if (!discardRaw()) return;
   selected.value = k;
   selectedEdge.value = "";
   targetField.value = "text";
@@ -294,6 +307,7 @@ function add(kind: string, pos?: { x: number; y: number }) {
   if (nodes.value.length >= 40) return app.report(Error("Предел 40 блоков"));
   if (kind === "TRIGGER" && triggerNodes.value.length >= 6)
     return app.report(Error("Предел 6 триггеров"));
+  if (!discardRaw()) return;
   const n = {
     id: "n" + crypto.randomUUID().slice(0, 8),
     type: "block",
@@ -352,7 +366,7 @@ function unselect() {
     selectedEdge.value = "";
     return;
   }
-  if (!node.value || isPrimary.value) return;
+  if (!node.value || isPrimary.value || !discardRaw()) return;
   nodes.value = nodes.value.filter((n) => n.id !== selected.value);
   edges.value = edges.value.filter(
     (e) => e.source !== selected.value && e.target !== selected.value,
@@ -430,7 +444,41 @@ function payload() {
     },
   };
 }
+// Snapshot only the portable graph, never transient Vue Flow geometry/selection.
+const savedState = ref<string | null>(null);
+const unapplied = ref(false);
+function signature(): string {
+  try {
+    return JSON.stringify(payload());
+  } catch {
+    // Invalid raw trigger JSON is still an edit and must not be discarded silently.
+    return "invalid:" + trig.value;
+  }
+}
+const dirty = computed(() => savedState.value !== null &&
+  (unapplied.value || signature() !== savedState.value));
+function confirmLeave() {
+  return !dirty.value || confirm(tr("Есть несохранённые изменения. Выйти без сохранения?"));
+}
+onBeforeRouteLeave(confirmLeave);
+onBeforeRouteUpdate((to, from) => to.fullPath === from.fullPath || confirmLeave());
+function beforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = "";
+}
+watch(dirty, on => {
+  if (on) window.addEventListener("beforeunload", beforeUnload);
+  else window.removeEventListener("beforeunload", beforeUnload);
+});
+onBeforeUnmount(() => window.removeEventListener("beforeunload", beforeUnload));
+async function exportSaved() {
+  if (practice || dirty.value) return;
+  const data = await api(path + "flows/" + r.params.fid + "/export");
+  if (!dirty.value) download(data, r.params.fid + ".json");
+}
 async function save() {
+  if (unapplied.value) throw Error("Сначала примените поля JSON.");
+  const snapshot = signature();
   if (practice) {
     const draft = companions.length
       ? await api(path + "flows/bundle", "POST", {
@@ -444,11 +492,13 @@ async function save() {
           ],
         })
       : await api(path + "flows", "POST", { ...payload(), enabled: false });
+    savedState.value = snapshot;
     await router.replace("/guild/" + r.params.gid + "/flows/" + draft.id);
     app.notice = "Сохранён выключенный черновик. В Discord он не запущен.";
     return;
   }
   await api(path + "flows/" + r.params.fid, "PUT", payload());
+  savedState.value = snapshot;
   mediaRevision.value++;
   app.notice = "Сценарий сохранён";
 }
@@ -492,8 +542,14 @@ function addButton() {
           {{ tr(practice ? "УЧЕБНЫЙ ТРЕНАЖЁР" : "ВИЗУАЛЬНЫЙ РЕДАКТОР") }}
         </p>
         <h1>{{ f.name }}</h1>
+        <p v-if="dirty" class="muted" role="status">{{ tr(practice
+          ? "Изменения в тренажёре не сохранены."
+          : "Есть несохранённые изменения. Сохраните сценарий перед экспортом.") }}</p>
       </div>
       <div class="actions">
+        <button v-if="!practice" :disabled="saving || dirty" @click="go(exportSaved)">
+          {{ tr("Экспорт сохранённого JSON") }}
+        </button>
         <button @click="go(test)" :disabled="saving">
           <Play :size="16" /> {{ tr("Тестовый запуск") }}</button
         ><button class="primary" @click="go(save)" :disabled="saving">
@@ -605,10 +661,7 @@ function addButton() {
             :delete-key-code="null"
             @connect="link"
             @node-click="select($event.node.id)"
-            @edge-click="
-              selectedEdge = $event.edge.id;
-              selected = '';
-            "
+            @edge-click="selectEdge($event.edge.id)"
             fit-view-on-init
             ><template #node-block="{ data, id }"
               ><div
@@ -1021,17 +1074,18 @@ function addButton() {
           <details
             @toggle="
               (e) => {
-                if ((e.target as HTMLDetailsElement).open)
+                if ((e.target as HTMLDetailsElement).open && !unapplied)
                   adv = JSON.stringify(node?.data.config || {}, null, 2);
               }
             "
           >
             <summary>{{ tr("Все поля (JSON)") }}</summary>
-            <textarea v-model="adv" class="mono"></textarea
+            <textarea v-model="adv" @input="unapplied = true" class="mono"></textarea
             ><button
               @click="
                 go(async () => {
                   node!.data.config = appJson(adv);
+                  unapplied = false;
                 })
               "
             >
@@ -1050,7 +1104,7 @@ function addButton() {
     >
       <label
         >{{ tr("Что проверить")
-        }}<select v-model="previewEntry">
+        }}<select v-model="previewEntry" :aria-label="tr('Что проверить')">
           <option v-for="choice in previewChoices" :value="choice.key">
             {{ choice.label }}
           </option>

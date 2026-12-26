@@ -12,3 +12,7 @@
 **Language:** the top-bar selector changes this browser's UI only. In **Overview → Bot response language**, a server administrator can separately choose the language of system replies and future template installations. Neither selector rewrites a saved flow or message.
 
 **Troubleshooting:** if the server is absent, check the bot was invited, gateway connectivity, your access, and `docker compose ps`. For remote use configure your public HTTPS APP_ORIGIN and reverse proxy before setup and register the matching callback URI. Keep PostgreSQL and Redis private. Back up the database, state (including encryption key), database secret and uploads before upgrading. Do not run `docker compose down -v` on a live installation. See [operations](../README.md) and [security](security.md).
+
+## Saving, exporting and returning to servers
+
+**Back to servers** opens the list of servers you can manage. If you have unsaved edits, cancel the warning to stay in the editor. Apply any changes in **All fields (JSON)**, save the scenario, then use **Export saved JSON**. Exporting from the list also downloads the last saved scenario, not an open draft. An import creates a separate disabled copy. Check its branches in Test run before enabling it. An export of one scenario contains its graph, not the contents of linked scenarios or uploaded images.
