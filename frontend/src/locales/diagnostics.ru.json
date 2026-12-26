@@ -133,5 +133,7 @@
   "Discord action timed out": "Истекло время выполнения действия Discord",
   "Invalid outbound URL": "Некорректный адрес HTTP-запроса",
   "Operation deadline exceeded": "Истекло допустимое время выполнения",
-  "Invalid JSON structure": "Недопустимая структура JSON"
+  "Invalid JSON structure": "Недопустимая структура JSON",
+  "Invalid editor role for this guild": "Недопустимая роль редактора для этого сервера",
+  "Role catalog unavailable": "Не удалось проверить роли сервера"
 }

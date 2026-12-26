@@ -19,6 +19,8 @@ const app = useApp(),
   picked = ref<D | null>(null),
   varform = ref<D>({ key: "", scope: "guild", targetId: g, value: '""' }),
   settings = ref<D>({}),
+  savedEditorIds = ref<string[]>([]),
+  roleSearch = ref(""),
   sys = ref(""),
   busy = ref(false),
   file = ref<HTMLInputElement | null>(null);
@@ -34,6 +36,59 @@ const filtered = computed(() =>
     (x) => sec !== "flows" || !filter.value || x.category === filter.value,
   ),
 );
+const roleLimit = 50;
+const canEditGuild = computed(() => ["owner", "admin"].includes(app.config.role));
+const selectedEditorIds = computed<string[]>(() => settings.value.editorRoleIds || []);
+const selectedEditorCount = computed(() => selectedEditorIds.value.length);
+const editorRoles = computed(() => {
+  const known = new Map<string, { id: string; name: string; reason: string }>();
+  for (const role of app.config.roles || []) {
+    if (role.id === g) continue;
+    known.set(role.id, {
+      id: role.id,
+      name: role.name,
+      reason: role.managed !== false
+        ? "Управляемая роль не может предоставлять доступ"
+        : app.config.rolesAvailable !== true
+          ? "Каталог ролей сейчас недоступен"
+          : "",
+    });
+  }
+  // Existing unavailable IDs are visible until the owner/admin explicitly removes them.
+  for (const id of savedEditorIds.value) {
+    if (!known.has(id)) known.set(id, {
+      id,
+      name: id === g ? "@everyone" : "",
+      reason: id === g ? "Роль @everyone не может предоставлять доступ" :
+        app.config.rolesAvailable !== true ? "Каталог ролей сейчас недоступен" :
+        "Роль не найдена на сервере",
+    });
+  }
+  return [...known.values()].sort((a,b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+});
+const visibleEditorRoles = computed(() => {
+  const q = roleSearch.value.trim().toLowerCase();
+  return editorRoles.value.filter(r => !q || r.name.toLowerCase().includes(q) || r.id.includes(q));
+});
+function selectedRole(id: string) { return selectedEditorIds.value.includes(id); }
+function canToggleRole(role: {id:string;reason:string}) {
+  return canEditGuild.value && !busy.value &&
+    (selectedRole(role.id) || (!role.reason && selectedEditorCount.value < roleLimit));
+}
+function toggleEditorRole(role: {id:string;reason:string}) {
+  if (!canToggleRole(role)) return;
+  settings.value.editorRoleIds = selectedRole(role.id)
+    ? selectedEditorIds.value.filter(id => id !== role.id)
+    : [...selectedEditorIds.value, role.id];
+}
+async function saveGuildSettings() {
+  if (!canEditGuild.value) return;
+  await safe(async () => {
+    await api(base.slice(0, -1), 'PATCH', settings.value);
+    await load();
+    app.notice = 'Настройки сохранены';
+  });
+}
 async function safe(fn: () => Promise<any>) {
   if (busy.value) return;
   busy.value = true;
@@ -49,10 +104,11 @@ async function safe(fn: () => Promise<any>) {
 async function load() {
   if (sec === "overview") {
     await app.guild(g);
+    savedEditorIds.value = [...new Set<string>(app.config.guild.editorRoleIds || [])];
     settings.value = {
       language: app.config.guild.language,
       logChannelId: app.config.guild.logChannelId || "",
-      editorRoleIds: [...app.config.guild.editorRoleIds],
+      editorRoleIds: [...savedEditorIds.value],
     };
   } else {
     rows.value = await api(
@@ -165,13 +221,7 @@ function options(k: string) {
     <form
       class="card stack"
       v-if="settings.language"
-      @submit.prevent="
-        safe(async () => {
-          await api(base.slice(0, -1), 'PATCH', settings);
-          await load();
-          app.notice = 'Настройки сохранены';
-        })
-      "
+      @submit.prevent="saveGuildSettings"
     >
       <h2>{{ tr("Настройки сервера") }}</h2>
       <p class="muted">
@@ -181,28 +231,50 @@ function options(k: string) {
           )
         }}
       </p>
+      <p v-if="!canEditGuild" class="muted">{{ tr("Только владелец и администраторы могут изменить настройки сервера.") }}</p>
       <label
         >{{ tr("Язык ответов бота")
-        }}<select v-model="settings.language">
+        }}<select v-model="settings.language" :disabled="!canEditGuild || busy">
           <option value="ru">{{ tr("Русский") }}</option>
           <option value="en">English</option>
         </select></label
       ><label
         >{{ tr("Канал логов")
-        }}<select v-model="settings.logChannelId">
+        }}<select v-model="settings.logChannelId" :disabled="!canEditGuild || busy">
           <option value="">{{ tr("Не выбран") }}</option>
           <option v-for="c in app.config.channels" :value="c.id">
             {{ c.name }}
           </option>
         </select></label
-      ><label
-        >{{ tr("Роли редакторов")
-        }}<select multiple v-model="settings.editorRoleIds">
-          <option v-for="v in app.config.roles" :value="v.id">
-            {{ v.name }}
-          </option>
-        </select></label
-      ><button class="primary" :disabled="app.config.role === 'editor' || busy">
+      >
+      <fieldset class="editor-role-picker">
+        <legend>{{ tr("Роли редакторов") }}</legend>
+        <p class="muted">{{ tr("Отметьте роли, которым разрешено редактировать сценарии. Если ничего не выбрано, доступ по ролям не предоставляется.") }}</p>
+        <p v-if="app.config.rolesAvailable !== true" class="muted">{{ tr("Бот не может проверить роли. Можно снять сохранённые отметки, но нельзя добавить новые.") }}</p>
+        <p v-if="editorRoles.some(r => r.reason && selectedRole(r.id))" class="muted">{{ tr("Сохранённые недоступные роли можно снять, но нельзя выбрать заново.") }}</p>
+        <label>{{ tr("Поиск ролей") }}
+          <input type="search" v-model="roleSearch" :placeholder="tr('Название или ID')" />
+        </label>
+        <p class="muted editor-role-count" aria-live="polite">{{ tr("Выбрано:") }} {{ selectedEditorCount }} / {{ roleLimit }}</p>
+        <p v-if="selectedEditorCount >= roleLimit" class="muted">{{ tr("Достигнут лимит ролей. Снимите отметку, чтобы добавить другую.") }}</p>
+        <div class="editor-role-items" role="group" :aria-label="tr('Список ролей редакторов')">
+          <label v-for="role in visibleEditorRoles" :key="role.id"
+            class="editor-role-option" :class="{ 'editor-role-selected': selectedRole(role.id) }">
+            <input type="checkbox" :data-editor-role-id="role.id"
+              :checked="selectedRole(role.id)" :disabled="!canToggleRole(role)"
+              :aria-label="(role.name || tr('Недоступная роль')) + ' (' + role.id + ')'"
+              :aria-describedby="role.reason ? 'editor-role-reason-' + role.id : undefined"
+              @change="toggleEditorRole(role)" />
+            <span class="editor-role-copy">
+              <strong>{{ role.name || tr("Недоступная роль") }}</strong>
+              <small class="muted">{{ role.id }}</small>
+              <small v-if="role.reason" class="muted" :id="'editor-role-reason-' + role.id">{{ tr(role.reason) }}</small>
+            </span>
+          </label>
+          <p v-if="!visibleEditorRoles.length" class="muted editor-role-empty">{{ tr("Нет подходящих ролей") }}</p>
+        </div>
+      </fieldset>
+      <button class="primary" :disabled="!canEditGuild || busy">
         {{ tr("Сохранить настройки") }}
       </button>
     </form></template
@@ -462,3 +534,70 @@ function options(k: string) {
     </button>
   </div>
 </template>
+
+<style scoped>
+.editor-role-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.editor-role-picker legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.editor-role-picker p {
+  margin: 0;
+}
+.editor-role-items {
+  min-width: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.editor-role-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  min-width: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+.editor-role-option + .editor-role-option {
+  border-top: 1px solid var(--line);
+}
+.editor-role-option:has(input:disabled) {
+  cursor: default;
+}
+.editor-role-selected,
+.editor-role-option:hover {
+  background: var(--hover);
+}
+.editor-role-option input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.editor-role-copy {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.editor-role-copy strong,
+.editor-role-copy small {
+  display: block;
+}
+.editor-role-empty {
+  padding: 12px;
+}
+</style>

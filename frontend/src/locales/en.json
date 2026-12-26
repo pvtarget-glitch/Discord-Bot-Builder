@@ -421,5 +421,20 @@
   "Экспорт сохранённого JSON": "Export saved JSON",
   "Изменения в тренажёре не сохранены.": "Your practice changes are not saved.",
   "Сначала примените поля JSON.": "Apply the JSON fields first.",
-  "Отбросить неприменённые поля JSON?": "Discard unapplied JSON fields?"
+  "Отбросить неприменённые поля JSON?": "Discard unapplied JSON fields?",
+  "Управляемая роль не может предоставлять доступ": "Managed roles cannot grant editor access",
+  "Каталог ролей сейчас недоступен": "Role catalog is currently unavailable",
+  "Роль @everyone не может предоставлять доступ": "The @everyone role cannot grant editor access",
+  "Роль не найдена на сервере": "Role not found on this server",
+  "Только владелец и администраторы могут изменить настройки сервера.": "Only the owner and administrators can change server settings.",
+  "Отметьте роли, которым разрешено редактировать сценарии. Если ничего не выбрано, доступ по ролям не предоставляется.": "Select the roles allowed to edit flows. No selection means no role-based editor access.",
+  "Бот не может проверить роли. Можно снять сохранённые отметки, но нельзя добавить новые.": "The bot cannot verify roles. You can remove saved selections, but cannot add new ones.",
+  "Поиск ролей": "Search roles",
+  "Название или ID": "Name or ID",
+  "Выбрано:": "Selected:",
+  "Достигнут лимит ролей. Снимите отметку, чтобы добавить другую.": "Role limit reached. Uncheck one to add another.",
+  "Список ролей редакторов": "Editor role list",
+  "Недоступная роль": "Unavailable role",
+  "Нет подходящих ролей": "No matching roles",
+  "Сохранённые недоступные роли можно снять, но нельзя выбрать заново.": "Saved unavailable roles can be unchecked, but cannot be selected again."
 }

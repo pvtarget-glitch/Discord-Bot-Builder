@@ -550,12 +550,17 @@ test(
       const editor="100000000000000091";
       cookie="session="+new JwtService({secret:jwtKey}).sign({sub:editor},{audience:"builder",expiresIn:"1h"});
       await repo("guild").update({guildId:fx.guild},{editorRoleIds:[fx.role]});
-      let hasRole=true, rolesFetched=0, membersFetched=0;
+      let hasRole=true, assignedRole=fx.role, rolesFetched=0, membersFetched=0;
+      const freshRoles=new Map([
+        [fx.role,{id:fx.role,managed:false}],
+        [fx.managedRole,{id:fx.managedRole,managed:true}],
+        [fx.guild,{id:fx.guild,managed:false}]
+      ]);
       gateway.client={isReady:()=>true,guilds:{cache:new Map([[fx.guild,{
-        roles:{fetch:async()=>{rolesFetched++}},
+        roles:{fetch:async()=>{rolesFetched++;return freshRoles}},
         members:{fetch:async(options)=>{
           a.equal(options.force,true);a.equal(options.user,editor);membersFetched++;
-          return {permissions:{has:()=>false},roles:{cache:new Map(hasRole?[[fx.role,{}]]:[])}};
+          return {permissions:{has:()=>false},roles:{cache:new Map(hasRole?[[assignedRole,{}]]:[])}};
         }}
       }]])}};
       a.equal((await call(path+"flows"))[0].status,200);
@@ -565,8 +570,18 @@ test(
       a.equal((await call(path+"images"))[0].status,403);
       a.equal((await call(path+"variables","PUT",{key:"blocked",scope:"guild",targetId:fx.guild,value:1}))[0].status,403);
       a.equal(rolesFetched,5);a.equal(membersFetched,5);
+      hasRole=true;
+      for(const invalid of [fx.managedRole,fx.guild,fx.missingRole]) {
+        assignedRole=invalid;
+        await repo("guild").update({guildId:fx.guild},{editorRoleIds:[invalid]});
+        a.equal((await call(path+"flows"))[0].status,403,"invalid legacy role must never grant editor access");
+      }
+      await repo("guild").update({guildId:fx.guild},{editorRoleIds:[fx.role]});
       gateway.client=undefined;
       cookie=ownerCookie;
+      a.equal((await call("guild/"+fx.guild,"PATCH",{language:"ru",editorRoleIds:[fx.role,fx.role2],logChannelId:""}))[0].status,503);
+      a.deepEqual((await repo("guild").findOneByOrFail({guildId:fx.guild})).editorRoleIds,[fx.role]);
+      a.equal((await call("guild/"+fx.guild,"PATCH",{language:"ru",editorRoleIds:[],logChannelId:""}))[0].status,200);
       const prototype = await fetch(origin+"/api/"+path+"flows",{
         method:"POST",headers:{Origin:origin,Cookie:cookie,"Content-Type":"application/json"},
         body:'{"__proto__":{"polluted":true}}'

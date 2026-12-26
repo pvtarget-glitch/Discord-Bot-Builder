@@ -45,3 +45,7 @@ The Chromium regression uses the actual editor download and the workspace file p
 ## v1.2.3: academy syllabus alignment
 
 The syllabus reserves a 32 × 32 px non-shrinking, non-wrapping lesson number, a flexible left-aligned title/duration cell, and a 17 px trailing completion cell even before completion. Chromium examines actual element and text-range rectangles for all five lessons: active/inactive, empty, mixed and completed progress, both languages and themes, desktop 1440 px and mobile 375/320 px. It checks one-line numbers, no overlapping cells, fixed trailing edge, centered badges/checkmarks and no horizontal page overflow.
+
+## v1.2.4: searchable editor role checkboxes
+
+The Chromium fixture uses a real signed owner/editor OAuth session and real PostgreSQL-backed HTTP requests. It exercises filtering by name and ID while preserving checked state, save/reload, legacy managed/missing/everyone IDs retained until explicit removal, zero selections, visual 50-role limit, direct rejection of managed/everyone/foreign/duplicate/over-limit additions, editor settings read-only and revocation using the same JWT. Geometry checks at 320, 375 and 1440 pixels in both languages and themes use long names and a scrollable role list. The Discord catalog and membership are simulated, not a live guild.

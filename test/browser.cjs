@@ -97,6 +97,128 @@ const { chromium } = require("playwright"),
       });
     await p.getByRole("heading", { name: "Overview", exact: true }).waitFor();
     a.equal(await p.getByLabel("Bot response language").inputValue(), "ru");
+    // Real owner UI → authenticated PATCH → persisted guild settings.
+    const guildApi=origin+"/api/guild/"+fx.guild;
+    const roleCheck=(id,page=p)=>page.locator('input[data-editor-role-id="'+id+'"]');
+    const chosen=()=>p.locator(".editor-role-count");
+    const roleSearch=p.getByLabel("Search roles",{exact:true});
+    const saved=async()=> {
+      const res=await p.request.get(guildApi);a.equal(res.status(),200);
+      return (await res.json()).guild.editorRoleIds;
+    };
+    const expectIds=async(ids)=>a.deepEqual([...(await saved())].sort(),[...ids].sort());
+    const patch=ids=>p.request.patch(guildApi,{headers:{origin},data:{language:"ru",editorRoleIds:ids,logChannelId:""}});
+    const saveRoles=async()=> {
+      const response=p.waitForResponse(r=>r.url()===guildApi&&r.request().method()==="PATCH");
+      await p.getByRole("button",{name:"Save settings",exact:true}).click();
+      a.equal((await response).status(),200);
+      await p.getByRole("button",{name:"Save settings",exact:true}).waitFor();
+      await p.waitForFunction(()=>!document.querySelector(".editor-role-picker input").closest("form").querySelector("button.primary").disabled);
+    };
+    const originalRoles=[fx.role,fx.managedRole,fx.missingRole,fx.guild];
+    await roleCheck(fx.role).waitFor();
+    await expectIds(originalRoles);
+    for(const id of originalRoles) a.ok(await roleCheck(id).isChecked());
+    a.match(await chosen().innerText(),/4\s*\/\s*50/);
+    await roleSearch.fill("moderators");
+    a.equal(await roleCheck(fx.role).count(),0);
+    await roleCheck(fx.role2).check();
+    a.match(await chosen().innerText(),/5\s*\/\s*50/);
+    await roleSearch.fill(fx.role);
+    a.ok(await roleCheck(fx.role).isChecked());
+    a.equal(await roleCheck(fx.role2).count(),0);
+    await roleSearch.fill("NO SUCH ROLE");
+    await p.getByText("No matching roles",{exact:true}).waitFor();
+    await roleSearch.clear();
+    a.ok(await roleCheck(fx.role2).isChecked());
+    a.ok(await roleCheck(fx.role).isChecked());
+    const roleGeometry=async()=>{
+      const issues=await p.locator(".editor-role-items").evaluate(list=>{
+        const err=[];
+        if(document.documentElement.scrollWidth>innerWidth)err.push("page overflow");
+        if(list.scrollWidth>list.clientWidth+1)err.push("role list overflow");
+        if(list.scrollHeight<=list.clientHeight)err.push("long role list should scroll");
+        for(const row of list.querySelectorAll(".editor-role-option")){
+          const cell=row.querySelector("input").getBoundingClientRect(), r=row.getBoundingClientRect(),copy=row.querySelector(".editor-role-copy");
+          if(Math.abs(cell.width-18)>1||Math.abs(cell.height-18)>1)err.push("checkbox geometry");
+          if(cell.right>=copy.getBoundingClientRect().left||copy.getBoundingClientRect().right>r.right+1||copy.scrollWidth>copy.clientWidth+1)err.push("role copy overflow/overlap");
+        }
+        return err;
+      });
+      a.deepEqual(issues,[]);
+    };
+    for(const lang of ["ru","en"]){
+      await switchLanguage(lang);
+      for(const width of [320,375,1440]){
+        await p.setViewportSize({width,height:width===1440?900:812});
+        for(const theme of ["light","dark"]){
+          await p.getByLabel(lang==="en"?"Theme":"Тема",{exact:true}).selectOption(theme);
+          await roleGeometry();
+          a.ok(await roleCheck(fx.role).isChecked());
+          a.ok(await roleCheck(fx.role2).isChecked());
+        }
+      }
+    }
+    await saveRoles();await p.reload();
+    await roleCheck(fx.role2).waitFor();
+    await expectIds([...originalRoles,fx.role2]);
+    for(const id of [...originalRoles,fx.role2]) a.ok(await roleCheck(id).isChecked());
+    // Separate OAuth identity, same real API and real guild authorization.
+    const editorCtx=await browser.newContext({viewport:{width:375,height:812}});
+    const ep=await editorCtx.newPage();
+    ep.setDefaultTimeout(12000);
+    ep.on("pageerror",e=>errors.push(e.message));
+    await editorCtx.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await ep.route(origin+"/api/auth/login",async route=>{
+      const response=await route.fetch({maxRedirects:0});
+      const location=new URL(response.headers().location);
+      await route.fulfill({response,status:302,headers:{...response.headers(),location:origin+"/api/auth/callback?code=editor&state="+encodeURIComponent(location.searchParams.get("state"))},body:""});
+    });
+    try {
+      await ep.goto(origin);
+      await ep.locator("select[aria-label]").filter({has:ep.locator('option[lang="en"]')}).selectOption("en");
+      await ep.getByRole("link",{name:"Sign in with Discord"}).click();
+      await ep.getByRole("link",{name:/Design Lab/}).click();
+      await roleCheck(fx.role,ep).waitFor();
+      a.ok(await ep.getByLabel("Bot response language").isDisabled());
+      a.ok(await ep.getByLabel("Log channel").isDisabled());
+      a.ok(await ep.getByRole("button",{name:"Save settings",exact:true}).isDisabled());
+      for(const input of await ep.locator(".editor-role-items input[type=checkbox]").all()) a.ok(await input.isDisabled());
+      const forbidden=await ep.request.patch(guildApi,{headers:{origin},data:{language:"en",editorRoleIds:[],logChannelId:""}});
+      a.equal(forbidden.status(),403);
+      await expectIds([...originalRoles,fx.role2]);
+      // Remove every saved role, including legacy role IDs, by ordinary checkbox clicks.
+      for(const id of [...originalRoles,fx.role2]) await roleCheck(id).uncheck();
+      a.ok(await roleCheck(fx.managedRole).isDisabled());
+      a.match(await chosen().innerText(),/0\s*\/\s*50/);
+      await saveRoles();await p.reload();
+      await roleCheck(fx.role).waitFor();
+      await expectIds([]);
+      a.equal(await roleCheck(fx.missingRole).count(),0);
+      a.equal(await roleCheck(fx.guild).count(),0);
+      a.ok(await roleCheck(fx.managedRole).isDisabled());
+      a.equal((await ep.request.get(guildApi)).status(),403,"same editor JWT revoked after removal");
+    } finally {await editorCtx.close();}
+    for(const invalid of [[fx.managedRole],[fx.guild],[fx.foreignRole],[fx.missingRole],[fx.role,fx.role],fx.extraRoles.slice(0,51)]){
+      a.equal((await patch(invalid)).status(),400);
+      await expectIds([]);
+    }
+    // Server and UI enforce 50 with no select-all; only unchecking unlocks another role.
+    a.equal((await patch(fx.extraRoles.slice(0,50))).status(),200);
+    await p.reload();await roleCheck(fx.role).waitFor();
+    a.match(await chosen().innerText(),/50\s*\/\s*50/);
+    a.ok(await roleCheck(fx.role).isDisabled());
+    await roleCheck(fx.extraRoles[0]).uncheck();
+    a.ok(!(await roleCheck(fx.role).isDisabled()));
+    await roleCheck(fx.role).check();
+    a.match(await chosen().innerText(),/50\s*\/\s*50/);
+    await saveRoles();
+    await expectIds([...fx.extraRoles.slice(1,50),fx.role]);
+    a.equal((await patch([])).status(),200);
+    await p.reload();await roleCheck(fx.role).waitFor();
+    await expectIds([]);
+    await p.setViewportSize({width:1440,height:900});
+    console.log("PASS editor role checkboxes: search by name/ID, save/reload, legacy retained then removed, zero selection, 50 limit, managed/everyone/foreign IDs refused, actual editor read-only/revoked; 320/375/1440 RU/EN both themes");
     await switchLanguage("ru");
     // Exercise the first-time path without silently installing or activating anything.
     const writes = [],
