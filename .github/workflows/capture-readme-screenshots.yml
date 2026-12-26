@@ -191,8 +191,12 @@ jobs:
               await p.getByRole("link",{name:"Templates",exact:true}).click();
               await p.getByRole("heading",{name:"Template gallery",exact:true}).waitFor();
               await p.locator("article.card").filter({has:p.getByRole("heading",{name:"Welcome and autorole",exact:true})}).getByRole("button",{name:"Configure template",exact:true}).click();
-              await p.getByLabel("Welcome channel",{exact:true}).selectOption({label:"logs"});
-              await p.getByLabel("Role to assign",{exact:true}).selectOption({label:"Workflow editors"});
+              const form=p.locator("form").filter({has:p.getByRole("button",{name:"Install flows",exact:true})});
+              await form.waitFor();
+              const selectors=form.locator("select");
+              a.equal(await selectors.count(),2);
+              await selectors.nth(0).selectOption({label:"logs"});
+              await selectors.nth(1).selectOption({label:"Workflow editors"});
               await capture("template-gallery","Template gallery");
               a.deepEqual(errors,[]);
               console.log("All screens rendered using real production build and isolated synthetic Discord fixture.");
