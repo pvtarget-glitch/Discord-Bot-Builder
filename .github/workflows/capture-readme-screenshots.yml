@@ -161,30 +161,36 @@ jobs:
               await p.getByText("Flow saved",{exact:true}).waitFor();
               await p.reload();
               await p.getByRole("heading",{name:"Community event check-in",exact:true}).waitFor();
-              await theme("dark");
+              await theme("light");
               await p.locator('.vue-flow__node[data-id="choice"]').click();
               await p.locator(".inspector").getByRole("heading",{name:"Condition",exact:true}).waitFor();
               a.equal(await p.locator(".vue-flow__node").count(),4);
               a.equal(await p.locator(".vue-flow__edge").count(),3);
+              // Real pan/zoom interactions place the complete graph above the minimap.
+              const geometry=()=>p.evaluate(()=>{
+                const canvas=document.querySelector(".canvas").getBoundingClientRect();
+                const mini=document.querySelector(".vue-flow__minimap").getBoundingClientRect();
+                const nodes=[...document.querySelectorAll(".vue-flow__node")].map(e=>e.getBoundingClientRect());
+                const overlap=nodes.some(r=>r.left<mini.right&&r.right>mini.left&&r.top<mini.bottom&&r.bottom>mini.top);
+                const inside=nodes.every(r=>r.left>=canvas.left&&r.right<=canvas.right&&r.top>=canvas.top&&r.bottom<=canvas.bottom);
+                return {overlap,inside,dy:Math.min(0,Math.floor(mini.top-22-Math.max(...nodes.map(r=>r.bottom)))),spare:Math.min(...nodes.map(r=>r.top))-canvas.top-20};
+              });
+              for(let i=0;i<4;i++){
+                const g=await geometry();
+                if(g.inside&&!g.overlap)break;
+                if(g.overlap&&g.dy<0&&-g.dy<=g.spare&&-g.dy<115){
+                  const b=await p.locator(".canvas").boundingBox();
+                  await p.mouse.move(b.x+18,b.y+128);
+                  await p.mouse.down();
+                  await p.mouse.move(b.x+18,b.y+128+g.dy,{steps:10});
+                  await p.mouse.up();
+                } else await p.getByRole("button",{name:"Zoom out",exact:true}).click();
+                await p.waitForTimeout(400);
+              }
+              const g=await geometry();
+              a.ok(g.inside&&!g.overlap,"graph nodes must be in canvas and unobscured by minimap");
+              await p.locator('.vue-flow__node[data-id="choice"]').click();
               await capture("workflow-editor","Community event check-in");
-
-              // Second editor candidate: the bundled interactive menu has five choice paths.
-              await p.getByRole("link",{name:"Learn",exact:true}).click();
-              await p.getByRole("navigation",{name:"Builder lessons"}).getByRole("link",{name:/Menus and button branches/}).click();
-              await p.getByRole("link",{name:"Open practice editor",exact:true}).click();
-              await p.getByRole("button",{name:"Save as draft",exact:true}).click();
-              await p.waitForURL(/\/flows\/[0-9a-f-]+$/);
-              await p.locator("summary").filter({hasText:"Flow and trigger settings"}).click();
-              await p.getByLabel("Name",{exact:true}).fill("Community action menu");
-              await p.getByRole("button",{name:"Save",exact:true}).click();
-              await p.getByText("Flow saved",{exact:true}).waitFor();
-              await p.reload();
-              await p.getByRole("heading",{name:"Community action menu",exact:true}).waitFor();
-              await theme("dark");
-              await p.locator('.vue-flow__node[data-id="menu"]').click();
-              a.equal(await p.locator(".vue-flow__node").count(),7);
-              a.equal(await p.locator(".vue-flow__edge").count(),6);
-              await capture("interactive-menu","Community action menu");
 
               // Gallery and real mapping controls (no installation/enable action).
               await theme("light");
@@ -198,6 +204,8 @@ jobs:
               await selectors.nth(0).selectOption({label:"logs"});
               await selectors.nth(1).selectOption({label:"Workflow editors"});
               await capture("template-gallery","Template gallery");
+              await theme("dark");
+              await capture("template-gallery-dark","Template gallery");
               a.deepEqual(errors,[]);
               console.log("All screens rendered using real production build and isolated synthetic Discord fixture.");
             } finally {await browser.close();}
