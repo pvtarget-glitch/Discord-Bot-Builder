@@ -529,6 +529,14 @@ test(
       );
       await call(path + "flows/" + f.id, "DELETE");
       a.equal((await call(path + "flows/" + f.id))[0].status, 404);
+      await require("./advanced-integration.cjs")({
+        call,
+        path,
+        repo,
+        normalizeFlow,
+        runFlow,
+        gateway,
+      });
     } finally {
       await stop();
       undo();

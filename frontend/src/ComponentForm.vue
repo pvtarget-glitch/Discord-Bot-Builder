@@ -4,10 +4,18 @@ import type { D } from "./lib";
 const p = defineProps<{ kind: string; config: D }>();
 function addSelect() {
   p.config.select = {
-    customId: "choose",
+    customId: "choose-" + crypto.randomUUID().slice(0, 8),
     placeholder: tr("Выберите…"),
-    options: [{ label: tr("Первый"), value: "one" }],
+    options: [
+      { label: tr("Первый"), value: "o-" + crypto.randomUUID().slice(0, 8) },
+    ],
   };
+}
+function addOption() {
+  p.config.select.options.push({
+    label: tr("Новый"),
+    value: "o-" + crypto.randomUUID().slice(0, 8),
+  });
 }
 function addField() {
   const n = p.config.fields.length + 1;
@@ -49,31 +57,36 @@ function addField() {
   <section class="stack" v-if="kind === 'SEND_MESSAGE'">
     <button v-if="!config.select" @click="addSelect">
       {{ tr("Добавить меню выбора") }}</button><template v-else
-      ><label
-        >{{ tr("Custom ID меню")
-        }}<input v-model="config.select.customId" /></label
-      ><label
+      ><details>
+        <summary>{{ tr("Дополнительные ID") }}</summary>
+        <p class="muted">
+          {{
+            tr(
+              "ID меняйте только для старых ручных обработчиков. Изменение ID отсоединяет визуальные ветки.",
+            )
+          }}
+        </p>
+        <label
+          >{{ tr("Custom ID меню") }}<input v-model="config.select.customId"
+        /></label>
+      </details>
+      <label
         >{{ tr("Подсказка меню") }}<input v-model="config.select.placeholder"
       /></label>
       <div class="stack" v-for="(o, i) in config.select.options">
-        <label>{{ tr("Подпись пункта") }}<input v-model="o.label" /></label
-        ><label>{{ tr("Значение пункта") }}<input v-model="o.value" /></label
-        ><button
+        <label>{{ tr("Подпись пункта") }}<input v-model="o.label" /></label>
+        <details>
+          <summary>{{ tr("Дополнительные ID") }}</summary>
+          <label>{{ tr("Значение пункта") }}<input v-model="o.value" /></label>
+        </details>
+        <button
           v-if="config.select.options.length > 1"
           @click="config.select.options.splice(i, 1)"
         >
           {{ tr("Убрать пункт") }}
         </button>
       </div>
-      <button
-        :disabled="config.select.options.length >= 25"
-        @click="
-          config.select.options.push({
-            label: tr('Новый'),
-            value: 'new' + config.select.options.length,
-          })
-        "
-      >
+      <button :disabled="config.select.options.length >= 25" @click="addOption">
         {{ tr("Добавить пункт") }}</button><button
         @click="delete config.select"
       >

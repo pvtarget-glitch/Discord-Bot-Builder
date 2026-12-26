@@ -57,3 +57,16 @@ In **Overview**, check bot connectivity, the selected server, channel permission
 ## Pictures in Embed (1.1.1)
 
 Open **Templates → Server media library** and upload an image. In a saved flow's Message or Edit message block, choose **Configure Embed → Uploaded images**, select a thumbnail (or upload a new file), and save the flow. The catalog displays file count, storage use and the saved flow/template names referring to each image. Deleting a used image after confirmation breaks its links. Bulk cleanup excludes literal references in saved flows and templates on this server, but cannot detect unsaved edits, dynamically generated links or use outside this server; review before deleting. Legacy image URLs remain available but are not listed. Public image links are required for Discord's fetcher, so do not upload private material. The practice editor never requests the library.
+
+
+## 04. Interactive menus and branches
+
+Open **Menus and button branches → Open practice editor**. The `/menu` command sends two buttons and three Select options. Use their labeled outputs on the Message block. Connect a particular option to its own reply; Otherwise is used by a valid current option without its own link. Continue immediately runs when sending, not after a click. Try the command first, then each button or option separately. Add another option in the inspector and drag its new port to a reply. Generated IDs require no manual matching. On a live guild, edit the flow, then open a fresh menu; old signed choices may be invalid after graph changes. Managed visual branches require a guild message, not a DM. Each click checks the latest enabled state and role requirements and starts a new event, with `{{selection.value}}` and `{{selection.label}}` available. Earlier invocation arguments and step outputs aren't retained.
+
+## 05. Several entrypoints and a shared flow
+
+Open **Triggers and flow calls** to try two independent command entrypoints (`/reuse` and `/reuse-again`). Select an additional trigger to edit its command; the primary remains in the main settings. Add triggers via the palette, up to six per graph. Both branches call the same practice counter and return to distinct replies; the test does not write variables. Save creates two disabled drafts together.
+
+In your own server create a flow with a **Callable entry** trigger, name the entry and connect the desired actions. In another flow add **Run another flow**, choose the target and entry from the picker and connect the ordinary next output to continue after return. Both flows must be enabled for live use and belong to the same server; the initiating user must meet both role and cooldown requirements. The nested flow has its own step results, sees the event context/shared variables, and appears by name in the trace. The same 25-step execution budget and max-five-flow nesting apply; cycles are rejected. An inline callable path cannot open a visual interactive choice or modal before returning. Remove incoming call blocks before deleting a referenced target/entry.
+
+Old one-trigger flows, JSON exports and manual component handlers without visual branches keep working; updating from 1.1.1 requires no schema migration.

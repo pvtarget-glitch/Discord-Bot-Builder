@@ -1,6 +1,7 @@
 import { tr } from "./i18n";
 export const defaults: Record<string, Record<string, any>> = {
   TRIGGER: {},
+  CALL_FLOW: { flowId: "", entryId: "" },
   SEND_MESSAGE: { mode: "reply", text: "Привет, {{user.username}}!" },
   CONDITION: { operator: "EQUALS", left: "{{args.value}}", right: "yes" },
   EDIT_MESSAGE: { text: "Обновлено", messageId: "{{message.id}}" },
@@ -30,6 +31,7 @@ export const defaults: Record<string, Record<string, any>> = {
 };
 export const labels: Record<string, string> = {
   TRIGGER: "Триггер",
+  CALL_FLOW: "Выполнить другой сценарий",
   SEND_MESSAGE: "Сообщение",
   CONDITION: "Условие",
   EDIT_MESSAGE: "Изменить сообщение",
@@ -55,6 +57,8 @@ export const vars = [
   "{{args.value}}",
   "{{modal.answer}}",
   "{{select.values}}",
+  "{{selection.value}}",
+  "{{selection.label}}",
   "{{var.guild.value}}",
   "{{var.user.score}}",
   "{{steps.s1.data.id}}",
@@ -70,6 +74,7 @@ export const triggerDefs: Record<string, Record<string, any>> = {
   COMPONENT_BUTTON: { customId: "button" },
   COMPONENT_SELECT: { customId: "select" },
   COMPONENT_MODAL: { customId: "survey" },
+  CALLABLE: { name: "Reusable" },
   CRON_SCHEDULE: { cron: "0 9 * * *", channelId: "" },
 };
 

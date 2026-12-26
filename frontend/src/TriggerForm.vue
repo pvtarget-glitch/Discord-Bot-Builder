@@ -139,6 +139,14 @@ function value(e: Event) {
           :value="cfg.cron"
           @input="edit('cron', value($event))"
           placeholder="0 9 * * *" /></label></template
+    ><label v-if="type === 'CALLABLE'"
+      >{{ tr("Имя точки вызова")
+      }}<input
+        :value="cfg.name"
+        @input="edit('name', value($event))"
+      /><small>{{
+        tr("Запускается только блоком вызова другого сценария.")
+      }}</small></label
     ><label v-if="type.startsWith('COMPONENT_')"
       >{{ tr("Custom ID компонента")
       }}<input :value="cfg.customId" @input="edit('customId', value($event))"

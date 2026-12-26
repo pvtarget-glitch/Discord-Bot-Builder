@@ -111,5 +111,19 @@
   "Image not found": "Изображение не найдено",
   "Selected image no longer exists": "Выбранное изображение больше не существует",
   "Image is now in use; refresh before deleting": "Изображение теперь используется. Обновите список перед удалением",
-  "File too large": "Файл слишком большой"
+  "File too large": "Файл слишком большой",
+  "Too many trigger nodes": "Допускается не более шести триггеров",
+  "Additional trigger requires settings": "Настройте дополнительный триггер",
+  "Duplicate trigger": "Дублирующийся триггер",
+  "Duplicate component choice": "Повторяющийся ID кнопки или пункта",
+  "Callable entry cannot open an interactive branch": "Вызываемый сценарий не может открывать интерактивную ветку или форму",
+  "Invalid flow call target": "Некорректная цель вызова сценария",
+  "Invalid execution entry": "Недопустимая точка входа",
+  "Recursive or deep flow call": "Циклический вызов или превышена глубина 5 сценариев",
+  "Execution call target unavailable": "Вызываемый сценарий недоступен, выключен или не разрешён",
+  "Flow is called by another scenario": "Сценарий используется другим сценарием",
+  "Duplicate active slash command": "Слэш-команда уже используется в активном сценарии",
+  "Invalid draft bundle": "Некорректный набор черновиков",
+  "Permission denied: private reply cannot use a public defer": "Приватный ответ нельзя отправить через публичное подтверждение",
+  "Interactive choices require a server message": "Визуальные кнопки и меню требуют сообщения на сервере, а не личного сообщения"
 }

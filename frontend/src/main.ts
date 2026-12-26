@@ -13,10 +13,13 @@ const router = createRouter({
     { path: "/setup", component: Setup },
     { path: "/", component: Home },
     {
-      path: "/guild/:gid/learn/:lesson(hello|branch|tickets)?",
+      path: "/guild/:gid/learn/:lesson(hello|branch|tickets|buttons|multiflow)?",
       component: () => import("./Learning.vue"),
     },
-    { path: "/guild/:gid/practice/:exercise(hello|branch)", component: Editor },
+    {
+      path: "/guild/:gid/practice/:exercise(hello|branch|buttons|multiflow)",
+      component: Editor,
+    },
     { path: "/guild/:gid/flows/:fid", component: Editor },
     {
       path: "/guild/:gid/:section(overview|flows|templates|variables|logs)",

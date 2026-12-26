@@ -12,3 +12,6 @@
 ## Runtime dependency advisory
 
 The specified NestJS 10 series has an outstanding upstream moderate core advisory (also reported transitively by platform-express). Do not claim a clean audit or independent production certification. The application does not allow users to select log destinations or install Nest modules through workflows, and writes minimal structured log entries. Restrict panel/network access, run npm audit regularly, and plan a supported-major upgrade after compatibility testing. See the lockfile for pinned transitive fixes. Report vulnerabilities privately to the repository owner, without uploading real bot tokens or guild data.
+
+
+- **Managed component routes (v1.2):** HMAC-bound Discord custom IDs include the guild, flow, source node, current graph fingerprint and button/menu selection key. Only valid current options from this bot's messages resolve into a branch. Old IDs, cross-guild use, unknown handlers, disabled flows and missing roles fail closed. No process waits for a click. Inline CALL_FLOW validates an explicit callable entry in the same guild, checks both flows' enabled/role/cooldown gates, and enforces the shared execution budget and five-flow depth bound. Dry-run companion flows never persist or call Discord.
